@@ -1,4 +1,15 @@
-import { ExternalLink, FileText, Paperclip, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import {
+  CheckCircle2,
+  Circle,
+  ExternalLink,
+  FileText,
+  Paperclip,
+  Pencil,
+  Plus,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { apiRequest, uploadFile } from '../../lib/api.ts';
 import { formatDateID, formatIDR, isSafeHttpUrl, todayJakartaISO } from '../../lib/formatters.ts';
@@ -17,6 +28,25 @@ import { SafeImage } from '../ui/SafeImage.tsx';
 import { useToast } from '../ui/Toast.tsx';
 
 // ── 1. MAHAR & SESERAHAN ────────────────────────────────────────
+const MAHAR_CATEGORIES: { id: MaharSeserahanItem['category']; label: string }[] = [
+  { id: 'Mahar', label: 'Mahar' },
+  { id: 'Seserahan Bride', label: 'Seserahan Mempelai Wanita' },
+  { id: 'Seserahan Groom', label: 'Seserahan Mempelai Pria' },
+  { id: 'Box & Wrapping', label: 'Kotak & Jasa Rangkai' },
+];
+
+const PURCHASE_STATUS_LABEL: Record<PurchaseStatus, string> = {
+  'Not Bought': 'Belum dibeli',
+  Ordered: 'Dipesan',
+  Purchased: 'Sudah dibeli',
+  Wrapped: 'Sudah dirangkai',
+};
+
+/** An item counts as ticked off once it has been bought (or bought and wrapped). */
+function isItemReady(item: MaharSeserahanItem): boolean {
+  return item.purchaseStatus === 'Purchased' || item.purchaseStatus === 'Wrapped';
+}
+
 export function MaharSeserahanModule({
   items,
   onRefresh,
@@ -45,8 +75,43 @@ export function MaharSeserahanModule({
     notes: '',
   });
 
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'ready'>('all');
+  const [applyingTemplate, setApplyingTemplate] = useState(false);
+
   const totalEstimated = items.reduce((s, i) => s + i.estimatedPrice, 0);
   const totalActual = items.reduce((s, i) => s + i.actualPrice, 0);
+  const readyCount = items.filter(isItemReady).length;
+  const readyPercent = items.length > 0 ? Math.round((readyCount / items.length) * 100) : 0;
+  const visibleItems = items.filter((i) =>
+    statusFilter === 'all' ? true : statusFilter === 'ready' ? isItemReady(i) : !isItemReady(i),
+  );
+
+  function handleToggleReady(item: MaharSeserahanItem) {
+    // Updates instantly through the optimistic layer; rolled back on failure.
+    const purchaseStatus: PurchaseStatus = isItemReady(item) ? 'Not Bought' : 'Purchased';
+    apiRequest(`/api/items/${item.id}`, { method: 'PUT', body: JSON.stringify({ purchaseStatus }) }).catch(
+      (err: unknown) => {
+        showToast(err instanceof Error ? err.message : 'Gagal memperbarui status', 'error');
+      },
+    );
+  }
+
+  async function handleApplyTemplate() {
+    setApplyingTemplate(true);
+    try {
+      const res = await apiRequest<{ addedCount: number }>('/api/items/apply-template', { method: 'POST' });
+      showToast(
+        res.addedCount > 0
+          ? `${res.addedCount} item rekomendasi ditambahkan`
+          : 'Semua item rekomendasi sudah ada di daftar',
+      );
+      await onRefresh();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menambahkan rekomendasi', 'error');
+    } finally {
+      setApplyingTemplate(false);
+    }
+  }
 
   function openCreate() {
     setEditing(null);
@@ -139,71 +204,175 @@ export function MaharSeserahanModule({
 
   return (
     <div className="space-y-4">
-      <div className="bg-[#FFFFFF] rounded-2xl p-4 border border-[#393737]/8 flex items-center justify-between gap-3 flex-wrap">
-        <div className="tabular-nums">
-          <p className="text-xs text-[#89847D]">Total Mahar &amp; Seserahan</p>
-          <p className="text-lg font-semibold text-[#393737]">{formatIDR(totalActual)}</p>
-          <p className="text-[11px] text-[#89847D]">Estimasi: {formatIDR(totalEstimated)}</p>
+      <div className="bg-[#FFFFFF] rounded-2xl p-4 border border-[#393737]/8">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="tabular-nums">
+            <p className="text-xs text-[#89847D]">Checklist Mahar &amp; Seserahan</p>
+            <p className="text-lg font-semibold text-[#393737]">
+              {readyCount}/{items.length} siap
+              <span className="text-xs font-medium text-[#89847D] ml-2">{readyPercent}%</span>
+            </p>
+            <p className="text-[11px] text-[#89847D]">
+              Aktual {formatIDR(totalActual)} · Estimasi {formatIDR(totalEstimated)}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleApplyTemplate}
+              disabled={applyingTemplate}
+              className="min-h-[40px] px-3.5 rounded-full border border-[#393737]/15 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#5C6D57]" />
+              <span>{applyingTemplate ? 'Menambahkan...' : 'Rekomendasi'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={openCreate}
+              className="min-h-[40px] px-4 rounded-full bg-[var(--accent-primary)] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Item</span>
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="min-h-[42px] px-4 rounded-full bg-[var(--accent-primary)] text-white text-xs font-semibold flex items-center gap-1.5"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Tambah Item</span>
-        </button>
+        <div className="mt-3.5 h-2 rounded-full bg-[#EAE3D8] overflow-hidden">
+          <div className="h-full bg-[#5C6D57] rounded-full transition-all" style={{ width: `${readyPercent}%` }} />
+        </div>
       </div>
 
-      <div className="space-y-3">
-        {items.map((item) => (
-          <div key={item.id} className="bg-[#FFFFFF] rounded-2xl p-4 border border-[#393737]/8 flex items-start gap-3">
-            {item.referenceImage && (
-              <div className="w-16 h-16 rounded-xl overflow-hidden bg-[#EAE3D8] shrink-0">
-                <SafeImage src={item.referenceImage} alt={item.name} className="w-full h-full object-cover" />
-              </div>
-            )}
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-[#393737]">{item.name}</p>
-              <p className="text-xs text-[#89847D] mt-0.5">
-                {item.category} · {item.purchaseStatus} · PIC: {item.assignedPerson}
-              </p>
-              <p className="text-xs text-[#393737] mt-1 tabular-nums">
-                Aktual: {formatIDR(item.actualPrice)} · Est: {formatIDR(item.estimatedPrice)}
-              </p>
-              {item.productUrl && isSafeHttpUrl(item.productUrl) && (
-                <a
-                  href={item.productUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-[#5C6D57] inline-flex items-center gap-1 mt-1"
-                >
-                  <span>Lihat Produk</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
-            </div>
-            <div className="flex items-center shrink-0 -mr-2">
+      {items.length === 0 ? (
+        <div className="bg-[#FFFFFF] rounded-2xl p-6 border border-dashed border-[#393737]/20 text-center space-y-3">
+          <p className="text-sm font-medium text-[#393737]">Belum ada daftar mahar &amp; seserahan</p>
+          <p className="text-xs text-[#89847D]">
+            Mulai dari daftar rekomendasi (mahar, seserahan untuk kedua mempelai, serta kotak &amp; jasa rangkai), lalu
+            sesuaikan dengan kesepakatan keluarga.
+          </p>
+          <button
+            type="button"
+            onClick={handleApplyTemplate}
+            disabled={applyingTemplate}
+            className="min-h-[44px] px-5 rounded-full bg-[var(--accent-primary)] text-white text-sm font-semibold inline-flex items-center gap-2"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{applyingTemplate ? 'Menambahkan...' : 'Gunakan Daftar Rekomendasi'}</span>
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center gap-1 p-1 bg-[#FFFFFF] rounded-full border border-[#393737]/10 w-fit">
+            {(
+              [
+                ['all', 'Semua'],
+                ['pending', 'Belum'],
+                ['ready', 'Siap'],
+              ] as const
+            ).map(([id, label]) => (
               <button
+                key={id}
                 type="button"
-                onClick={() => openEdit(item)}
-                aria-label="Edit item"
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#89847D]"
+                onClick={() => setStatusFilter(id)}
+                className={`min-h-[36px] px-3.5 rounded-full text-xs font-medium transition-colors ${
+                  statusFilter === id ? 'bg-[#393737] text-white' : 'text-[#89847D]'
+                }`}
               >
-                <Pencil className="w-4 h-4" />
+                {label}
               </button>
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(item)}
-                aria-label="Hapus item"
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#89847D] hover:text-[#8F4A42]"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
+            ))}
           </div>
-        ))}
-      </div>
+
+          {MAHAR_CATEGORIES.map((cat) => {
+            const all = items.filter((i) => i.category === cat.id);
+            const shown = visibleItems.filter((i) => i.category === cat.id);
+            if (shown.length === 0) return null;
+            const ready = all.filter(isItemReady).length;
+            return (
+              <section key={cat.id} className="bg-[#FFFFFF] rounded-2xl border border-[#393737]/8 overflow-hidden">
+                <div className="px-4 py-3 flex items-center justify-between border-b border-[#393737]/8">
+                  <h3 className="text-sm font-semibold text-[#393737]">{cat.label}</h3>
+                  <span className="text-xs text-[#89847D] tabular-nums">
+                    {ready}/{all.length} siap
+                  </span>
+                </div>
+                <div className="divide-y divide-[#393737]/8">
+                  {shown.map((item) => {
+                    const done = isItemReady(item);
+                    return (
+                      <div key={item.id} className="p-4 flex items-start gap-3">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleReady(item)}
+                          aria-label={done ? `Batalkan siap ${item.name}` : `Tandai siap ${item.name}`}
+                          className="min-w-[44px] min-h-[44px] -ml-2 -my-1 flex items-center justify-center shrink-0 text-[#5C6D57]"
+                        >
+                          {done ? (
+                            <CheckCircle2 className="w-5 h-5 fill-[#EEF1EC]" />
+                          ) : (
+                            <Circle className="w-5 h-5 text-[#89847D]" />
+                          )}
+                        </button>
+                        {item.referenceImage && (
+                          <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#EAE3D8] shrink-0">
+                            <SafeImage src={item.referenceImage} alt={item.name} className="w-full h-full object-cover" />
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <p className={`text-sm font-medium ${done ? 'line-through text-[#89847D]' : 'text-[#393737]'}`}>
+                            {item.name}
+                          </p>
+                          <p className="text-xs text-[#89847D] mt-0.5">
+                            {PURCHASE_STATUS_LABEL[item.purchaseStatus] ?? item.purchaseStatus} · PIC: {item.assignedPerson}
+                          </p>
+                          <p className="text-xs text-[#393737] mt-1 tabular-nums">
+                            {item.actualPrice > 0
+                              ? `Aktual ${formatIDR(item.actualPrice)} · Est. ${formatIDR(item.estimatedPrice)}`
+                              : `Est. ${formatIDR(item.estimatedPrice)}`}
+                          </p>
+                          {item.notes && <p className="text-xs text-[#89847D] mt-1">{item.notes}</p>}
+                          {item.productUrl && isSafeHttpUrl(item.productUrl) && (
+                            <a
+                              href={item.productUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-[#5C6D57] inline-flex items-center gap-1 mt-1"
+                            >
+                              <span>Lihat Produk</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                        <div className="flex items-center shrink-0 -mr-2">
+                          <button
+                            type="button"
+                            onClick={() => openEdit(item)}
+                            aria-label="Edit item"
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#89847D]"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(item)}
+                            aria-label="Hapus item"
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#89847D] hover:text-[#8F4A42]"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+          {visibleItems.length === 0 && (
+            <p className="text-sm text-[#89847D] text-center py-6">
+              {statusFilter === 'ready' ? 'Belum ada item yang siap.' : 'Semua item sudah siap.'}
+            </p>
+          )}
+        </>
+      )}
 
       <BottomSheet
         open={formOpen}

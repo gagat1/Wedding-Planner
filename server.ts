@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
   createChecklistTemplateTasks,
+  createMaharSeserahanTemplate,
   createEngagementChecklistTemplate,
   createInitialBudgetItems,
   createInitialMilestones,
@@ -2026,6 +2027,23 @@ export async function createApiApp(): Promise<express.Express> {
   app.get('/api/items', requireAuth, (req: AuthedRequest, res) => {
     const db = loadDatabase();
     res.json({ items: db.items.filter((i) => i.weddingId === req.wedding!.id) });
+  });
+
+  app.post('/api/items/apply-template', requireAuth, (req: AuthedRequest, res) => {
+    const db = loadDatabase();
+    const wid = req.wedding!.id;
+    const existing = new Set(db.items.filter((i) => i.weddingId === wid).map((i) => i.name.trim().toLowerCase()));
+    const now = new Date().toISOString();
+    const created: MaharSeserahanItem[] = [];
+    for (const seed of createMaharSeserahanTemplate(wid)) {
+      if (existing.has(seed.name.toLowerCase())) continue;
+      created.push({ ...seed, id: `itm-${crypto.randomUUID()}`, createdAt: now, updatedAt: now });
+      existing.add(seed.name.toLowerCase());
+    }
+    // Keep the template order (mahar first) at the top of the list.
+    db.items.unshift(...created);
+    saveDatabase(db);
+    res.json({ addedCount: created.length, items: db.items.filter((i) => i.weddingId === wid) });
   });
 
   app.post('/api/items', requireAuth, (req: AuthedRequest, res) => {

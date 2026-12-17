@@ -357,6 +357,63 @@ export function createEngagementChecklistTemplate(
   ];
 }
 
+/**
+ * Recommended mahar & seserahan list, following common Indonesian custom.
+ * Prices are rough starting estimates for budgeting; couples adjust them.
+ * Gold and cash mahar are left at 0 because they depend on the agreed amount
+ * and the gold price on the day of purchase.
+ */
+export function createMaharSeserahanTemplate(
+  weddingId: string,
+): Omit<MaharSeserahanItem, 'id' | 'createdAt' | 'updatedAt'>[] {
+  type Seed = [MaharSeserahanItem['category'], string, number, string];
+  const seeds: Seed[] = [
+    // Mahar
+    ['Mahar', 'Seperangkat alat salat', 1000000, 'Mukena, sajadah, dan tasbih. Pilih bahan yang nyaman dipakai sehari-hari.'],
+    ['Mahar', 'Al-Qur\'an', 250000, 'Bisa ditambah terjemahan atau sampul custom berinisial pasangan.'],
+    ['Mahar', 'Logam mulia / perhiasan emas', 0, 'Isi estimasi sesuai berat yang disepakati dan harga emas saat membeli. Simpan sertifikat/nota.'],
+    ['Mahar', 'Uang mahar', 0, 'Nominal sesuai kesepakatan; banyak pasangan memakai angka bermakna seperti tanggal pernikahan.'],
+    // Seserahan untuk mempelai wanita
+    ['Seserahan Bride', 'Kain / bahan kebaya', 1500000, 'Bisa berupa bahan kebaya, kain batik, atau kain songket sesuai adat keluarga.'],
+    ['Seserahan Bride', 'Tas', 750000, ''],
+    ['Seserahan Bride', 'Sepatu / sandal', 600000, 'Catat ukuran kaki pasangan sebelum membeli.'],
+    ['Seserahan Bride', 'Set perawatan kulit', 750000, 'Sesuaikan dengan jenis kulit dan merek yang biasa dipakai pasangan.'],
+    ['Seserahan Bride', 'Set alat rias (make-up)', 800000, ''],
+    ['Seserahan Bride', 'Parfum', 500000, ''],
+    ['Seserahan Bride', 'Pakaian dalam & piyama', 400000, 'Tanyakan ukuran secara diam-diam lewat keluarga atau sahabat pasangan.'],
+    ['Seserahan Bride', 'Perlengkapan mandi', 250000, 'Sabun, sampo, handuk, dan perlengkapan mandi lainnya.'],
+    ['Seserahan Bride', 'Jam tangan / aksesori', 700000, ''],
+    ['Seserahan Bride', 'Buah & kue tradisional', 500000, 'Untuk keluarga mempelai wanita; beli 1–2 hari sebelum acara agar tetap segar.'],
+    // Seserahan balasan untuk mempelai pria
+    ['Seserahan Groom', 'Kemeja / batik', 500000, 'Catat ukuran baju pasangan.'],
+    ['Seserahan Groom', 'Sepatu', 700000, ''],
+    ['Seserahan Groom', 'Jam tangan', 800000, ''],
+    ['Seserahan Groom', 'Parfum pria', 500000, ''],
+    ['Seserahan Groom', 'Perlengkapan mandi pria', 200000, ''],
+    ['Seserahan Groom', 'Dompet & ikat pinggang', 450000, ''],
+    ['Seserahan Groom', 'Sarung & peci', 350000, ''],
+    ['Seserahan Groom', 'Kue balasan', 400000, 'Kue atau jajanan untuk dibawa pulang keluarga mempelai pria.'],
+    // Kotak & jasa rangkai
+    ['Box & Wrapping', 'Kotak hantaran (1 set)', 1000000, 'Jumlah hantaran umumnya ganjil, misalnya 7, 9, atau 11 kotak.'],
+    ['Box & Wrapping', 'Jasa rangkai / hias seserahan', 1500000, 'Pesan 3–4 minggu sebelum acara; kirim barang ke perangkai 1 minggu sebelumnya.'],
+    ['Box & Wrapping', 'Nampan & kain penutup', 300000, ''],
+    ['Box & Wrapping', 'Label / kartu nama hantaran', 100000, ''],
+  ];
+  return seeds.map(([category, name, estimatedPrice, notes]) => ({
+    weddingId,
+    eventType: 'wedding',
+    name,
+    category,
+    description: '',
+    quantity: 1,
+    estimatedPrice,
+    actualPrice: 0,
+    purchaseStatus: 'Not Bought',
+    assignedPerson: 'Saya & Pasangan',
+    notes,
+  }));
+}
+
 export function createChecklistTemplateTasks(
   weddingId: string,
   weddingDateISO?: string,
