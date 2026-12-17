@@ -24,10 +24,51 @@ import type { DatabaseState, StoredUser } from './store.ts';
 
 const STORAGE_BUCKET = 'serasi-uploads';
 
+let warnedInvalidUrl = false;
+
+/**
+ * Normalizes SUPABASE_URL as people commonly paste it: wrapped in quotes,
+ * without the https:// scheme, as a bare project ref, or with /rest/v1 or a
+ * dashboard path appended. Returns '' (Supabase disabled) when the value still
+ * isn't a usable URL, instead of letting createClient() throw on every write.
+ */
 function getSupabaseUrl(): string {
-  const raw = (process.env.SUPABASE_URL || '').trim();
+  let raw = (process.env.SUPABASE_URL || '').trim().replace(/^['"]+|['"]+$/g, '').trim();
   if (!raw) return '';
-  return raw.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+
+  // Bare project ref, e.g. "abcdefghijklmnopqrst"
+  if (/^[a-z0-9]{15,40}$/i.test(raw)) {
+    raw = `https://${raw}.supabase.co`;
+  } else if (!/^https?:\/\//i.test(raw)) {
+    raw = `https://${raw}`;
+  }
+
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('bad protocol');
+    // Dashboard links look like https://supabase.com/dashboard/project/<ref>/...
+    const dashboardRef = url.hostname.endsWith('supabase.com')
+      ? url.pathname.match(/\/project\/([a-z0-9]+)/i)?.[1]
+      : undefined;
+    if (dashboardRef) return `https://${dashboardRef}.supabase.co`;
+    return url.origin;
+  } catch {
+    if (!warnedInvalidUrl) {
+      warnedInvalidUrl = true;
+      console.error(
+        'SUPABASE_URL is not a valid URL; Supabase persistence is disabled. ' +
+          'Expected something like https://<project-ref>.supabase.co',
+      );
+    }
+    return '';
+  }
+}
+
+export function getSupabaseConfigIssue(): string | null {
+  if (!(process.env.SUPABASE_URL || '').trim()) return 'SUPABASE_URL belum diisi.';
+  if (!getSupabaseUrl()) return 'SUPABASE_URL tidak valid (contoh: https://<project-ref>.supabase.co).';
+  if (!getSupabaseSecretKey()) return 'SUPABASE_SERVICE_ROLE_KEY belum diisi.';
+  return null;
 }
 
 function getSupabaseSecretKey(): string {
@@ -47,9 +88,14 @@ let clientInstance: SupabaseClient | null = null;
 export function getSupabaseClient(): SupabaseClient | null {
   if (!isSupabaseConfigured()) return null;
   if (!clientInstance) {
-    clientInstance = createClient(getSupabaseUrl(), getSupabaseSecretKey(), {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    try {
+      clientInstance = createClient(getSupabaseUrl(), getSupabaseSecretKey(), {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+    } catch (err) {
+      console.error('Failed to create Supabase client; persistence disabled:', err);
+      return null;
+    }
   }
   return clientInstance;
 }

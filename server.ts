@@ -19,7 +19,7 @@ import {
   type DatabaseState,
   type StoredUser,
 } from './server/store.ts';
-import { isSupabaseConfigured, uploadToSupabaseStorage } from './server/supabase.ts';
+import { getSupabaseConfigIssue, isSupabaseConfigured, uploadToSupabaseStorage } from './server/supabase.ts';
 import {
   daysUntilJakarta,
   daysUntilJakartaNullable,
@@ -261,6 +261,7 @@ export async function createApiApp(): Promise<express.Express> {
       res.json({
         ok: true,
         storage: isSupabaseConfigured() ? 'supabase' : 'local',
+        supabaseIssue: getSupabaseConfigIssue(),
         runtime: process.env.VERCEL ? 'vercel' : 'node',
       });
     });
