@@ -168,29 +168,40 @@ interface AuthedRequest extends Request {
   wedding?: Wedding;
 }
 
+function resolveDefaultWorkspaceUser(db: DatabaseState): StoredUser | undefined {
+  return db.users.find((u) => u.email === 'gagatkurniawan21@gmail.com') ?? db.users[0];
+}
+
 function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Sesi tidak ditemukan. Silakan masuk kembali.' });
-    return;
-  }
-  const token = header.slice('Bearer '.length).trim();
-  const payload = verifyToken(token);
-  if (!payload) {
-    res.status(401).json({ error: 'Sesi telah berakhir. Silakan masuk kembali.' });
-    return;
-  }
   const db = loadDatabase();
-  const user = db.users.find((u) => u.id === payload.userId);
+  const header = req.headers.authorization;
+  let user: StoredUser | undefined;
+
+  if (header && header.startsWith('Bearer ')) {
+    const token = header.slice('Bearer '.length).trim();
+    const payload = verifyToken(token);
+    if (payload) {
+      user = db.users.find((u) => u.id === payload.userId);
+    }
+  }
+
+  // Personal workspace requires no login and remains seamless across
+  // Vercel serverless instances or restarts even without a shared SESSION_SECRET.
   if (!user) {
-    res.status(401).json({ error: 'Akun pengguna tidak ditemukan.' });
+    user = resolveDefaultWorkspaceUser(db);
+  }
+
+  if (!user) {
+    res.status(404).json({ error: 'Akun workspace belum tersedia.' });
     return;
   }
+
   const wedding = findUserWedding(db, user);
   if (!wedding) {
     res.status(404).json({ error: 'Data perjalanan pasangan tidak ditemukan.' });
     return;
   }
+
   req.authUser = user;
   req.wedding = wedding;
   next();

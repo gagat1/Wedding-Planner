@@ -23,6 +23,7 @@ import type {
 } from '../src/types/wedding.ts';
 import {
   enqueueSupabaseSync,
+  flushSupabaseSync,
   isSupabaseConfigured,
   loadStateFromSupabase,
 } from './supabase.ts';
@@ -1299,6 +1300,8 @@ function migrateDatabase(state: DatabaseState): DatabaseState {
 }
 
 let cachedState: DatabaseState | null = null;
+let lastSupabaseSyncAt = 0;
+let refreshInFlight: Promise<void> | null = null;
 
 export async function initDatabase(): Promise<DatabaseState> {
   if (isSupabaseConfigured()) {
@@ -1307,6 +1310,7 @@ export async function initDatabase(): Promise<DatabaseState> {
       if (supaState) {
         cachedState = migrateDatabase(supaState);
         saveLocalMirror(cachedState);
+        lastSupabaseSyncAt = Date.now();
         console.log('Loaded workspace state from Supabase');
         return cachedState;
       }
@@ -1314,6 +1318,7 @@ export async function initDatabase(): Promise<DatabaseState> {
       cachedState = seeded;
       saveLocalMirror(seeded);
       await enqueueSupabaseSync(seeded);
+      lastSupabaseSyncAt = Date.now();
       console.log('Seeded initial workspace state into Supabase');
       return seeded;
     } catch (err) {
@@ -1321,6 +1326,30 @@ export async function initDatabase(): Promise<DatabaseState> {
     }
   }
   return loadDatabase();
+}
+
+export async function refreshDatabaseFromSupabaseIfStale(maxAgeMs = 1500): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  if (Date.now() - lastSupabaseSyncAt < maxAgeMs) return;
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    await flushSupabaseSync();
+    const fresh = await loadStateFromSupabase();
+    if (fresh) {
+      cachedState = migrateDatabase(fresh);
+      saveLocalMirror(cachedState);
+    }
+    lastSupabaseSyncAt = Date.now();
+  })()
+    .catch((err) => {
+      console.error('Supabase refresh error:', err);
+    })
+    .finally(() => {
+      refreshInFlight = null;
+    });
+
+  return refreshInFlight;
 }
 
 function saveLocalMirror(state: DatabaseState): void {
@@ -1352,6 +1381,7 @@ export function saveDatabase(state: DatabaseState): void {
   cachedState = state;
   saveLocalMirror(state);
   if (isSupabaseConfigured()) {
+    lastSupabaseSyncAt = Date.now();
     void enqueueSupabaseSync(state);
   }
 }

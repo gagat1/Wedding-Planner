@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createApiApp } from '../server.ts';
+import { refreshDatabaseFromSupabaseIfStale } from '../server/store.ts';
 import { flushSupabaseSync } from '../server/supabase.ts';
 
 export const config = {
@@ -15,6 +16,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   const app = await createApiApp();
+  await refreshDatabaseFromSupabaseIfStale();
 
   const origEnd = res.end.bind(res) as (...args: unknown[]) => ServerResponse;
   let flushed = false;
