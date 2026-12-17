@@ -115,15 +115,32 @@ function PlannerWorkspace() {
     setBooting(true);
     setBootError('');
     try {
-      const res = await apiRequest<{ token: string; user: UserProfile; wedding: Wedding }>('/api/auth/demo', {
-        method: 'POST',
-      });
-      setAuthToken(res.token);
-      setUser(res.user);
-      setWedding(res.wedding);
-      await loadAllWeddingData();
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const res = await apiRequest<{ token: string; user: UserProfile; wedding: Wedding }>('/api/auth/demo', {
+            method: 'POST',
+          });
+          setAuthToken(res.token);
+          setUser(res.user);
+          setWedding(res.wedding);
+          await loadAllWeddingData();
+          return;
+        } catch (err) {
+          lastErr = err;
+          if (attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 600));
+          }
+        }
+      }
+      throw lastErr;
     } catch (err) {
-      setBootError(err instanceof Error ? err.message : 'Gagal memuat ruang kerja pasangan.');
+      const msg = err instanceof Error ? err.message : 'Gagal memuat ruang kerja pasangan.';
+      setBootError(
+        msg.includes('(404)')
+          ? 'Server API tidak merespons (404). Pastikan aplikasi dijalankan melalui server penuh, lalu tekan Coba Lagi.'
+          : msg,
+      );
     } finally {
       setBooting(false);
     }
