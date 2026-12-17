@@ -50,7 +50,35 @@ import type {
 dotenv.config();
 
 const PORT = Number(process.env.PORT) || 3000;
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const SESSION_SECRET = resolveSessionSecret();
+
+/**
+ * Session tokens must verify on every Vercel serverless instance, not only on
+ * the one that issued them. A per-process random secret breaks that: each cold
+ * start gets a different key, so tokens from another instance look forged and
+ * requests fail with "Sesi telah berakhir". Resolve a secret that is stable
+ * across instances instead.
+ */
+function resolveSessionSecret(): string {
+  const explicit = process.env.SESSION_SECRET?.trim();
+  if (explicit) return explicit;
+
+  // Derive a dedicated signing key from the Supabase service key, which every
+  // instance of a Supabase-backed deployment already shares. HMAC keeps the
+  // service key itself out of the token signature.
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (supabaseKey) {
+    return crypto.createHmac('sha256', supabaseKey).update('serasi-session-secret-v1').digest('hex');
+  }
+
+  if (process.env.VERCEL) {
+    console.warn(
+      'SESSION_SECRET is not set: session tokens will not survive across serverless instances. ' +
+        'Set SESSION_SECRET (or SUPABASE_SERVICE_ROLE_KEY) in the Vercel project settings.',
+    );
+  }
+  return crypto.randomBytes(32).toString('hex');
+}
 
 interface SessionPayload {
   userId: string;
@@ -169,7 +197,12 @@ interface AuthedRequest extends Request {
 }
 
 function resolveDefaultWorkspaceUser(db: DatabaseState): StoredUser | undefined {
-  return db.users.find((u) => u.email === 'gagatkurniawan21@gmail.com') ?? db.users[0];
+  const ownerEmail = process.env.WORKSPACE_OWNER_EMAIL?.trim().toLowerCase();
+  return (
+    (ownerEmail ? db.users.find((u) => u.email.toLowerCase() === ownerEmail) : undefined) ??
+    db.users.find((u) => u.id === 'user-personal-2027') ??
+    db.users[0]
+  );
 }
 
 function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
@@ -185,8 +218,9 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): voi
     }
   }
 
-  // Personal workspace requires no login and remains seamless across
-  // Vercel serverless instances or restarts even without a shared SESSION_SECRET.
+  // Single-user personal workspace: the client signs in through /api/auth/demo
+  // without credentials, so a missing or stale token falls back to the same
+  // workspace owner instead of failing the request.
   if (!user) {
     user = resolveDefaultWorkspaceUser(db);
   }
@@ -346,7 +380,7 @@ export async function createApiApp(): Promise<express.Express> {
 
   app.post('/api/auth/demo', (_req, res) => {
     const db = loadDatabase();
-    const user = db.users.find((u) => u.email === 'gagatkurniawan21@gmail.com') ?? db.users[0];
+    const user = resolveDefaultWorkspaceUser(db);
     if (!user) {
       res.status(404).json({ error: 'Workspace user not found.' });
       return;
