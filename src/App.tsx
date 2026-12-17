@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell, type MainTab, type PlanningSubModule } from './components/layout/AppShell.tsx';
 import { WeddingWizard } from './components/onboarding/WeddingWizard.tsx';
 import { ToastProvider, useToast } from './components/ui/Toast.tsx';
 import { apiRequest, setAuthToken } from './lib/api.ts';
+import { TaskActionsProvider, type TaskActions } from './lib/taskActions.tsx';
 import { HomePage } from './pages/HomePage.tsx';
 import { InspirationPage } from './pages/InspirationPage.tsx';
 import { PlanningHubPage } from './pages/PlanningHubPage.tsx';
@@ -58,8 +59,19 @@ function PlannerWorkspace() {
     }
   }, [user?.themePreference]);
 
+  // Bumped on every optimistic task change. A data load that started before
+  // the latest change carries stale task data, so it must not overwrite the
+  // optimistic state.
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
+  const summaryRef = useRef(summary);
+  summaryRef.current = summary;
+  const taskWriteVersion = useRef(0);
+  const pendingTaskWrites = useRef(0);
+
   const loadAllWeddingData = useCallback(async () => {
     setLoadingData(true);
+    const versionAtStart = taskWriteVersion.current;
     try {
       const [
         meRes,
@@ -92,9 +104,12 @@ function PlannerWorkspace() {
       setUser(meRes.user);
       setWedding(meRes.wedding);
       setMembers(meRes.members);
-      setSummary(dashRes);
+      const tasksAreFresh = versionAtStart === taskWriteVersion.current && pendingTaskWrites.current === 0;
+      if (tasksAreFresh) {
+        setSummary(dashRes);
+        setTasks(tasksRes.tasks);
+      }
       setMilestones(milestonesRes.milestones);
-      setTasks(tasksRes.tasks);
       setBudgets(budgetsRes.budgets);
       setExpenses(budgetsRes.expenses);
       setInspirations(inspRes.inspirations);
@@ -169,17 +184,48 @@ function PlannerWorkspace() {
     void initWorkspace();
   }, [initWorkspace]);
 
-  async function handleToggleTaskQuick(taskId: string, currentStatus: string) {
-    try {
-      await apiRequest(`/api/tasks/${taskId}`, {
-        method: 'PUT',
-        body: JSON.stringify({ status: currentStatus === 'Selesai' ? 'Belum dimulai' : 'Selesai' }),
-      });
-      await loadAllWeddingData();
-      showToast('Status tugas diperbarui');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal memperbarui tugas', 'error');
-    }
+  // Once the last in-flight task save settles, reload quietly so derived data
+  // (dashboard counts, milestone progress) catches up with the server.
+  const backgroundRefreshTimer = useRef<number | undefined>(undefined);
+  const scheduleBackgroundRefresh = useCallback(() => {
+    window.clearTimeout(backgroundRefreshTimer.current);
+    backgroundRefreshTimer.current = window.setTimeout(() => {
+      if (pendingTaskWrites.current === 0) void loadAllWeddingData();
+    }, 1200);
+  }, [loadAllWeddingData]);
+
+  const setTaskStatus = useCallback<TaskActions['setTaskStatus']>(
+    async (taskId, status) => {
+      const previous = tasksRef.current.find((t) => t.id === taskId);
+      const previousSummary = summaryRef.current;
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
+      setSummary((prev) => (prev ? applyTaskStatusToSummary(prev, taskId, status) : prev));
+      taskWriteVersion.current += 1;
+      pendingTaskWrites.current += 1;
+      try {
+        const res = await apiRequest<{ task: TaskItem }>(`/api/tasks/${taskId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status }),
+        });
+        setTasks((prev) => prev.map((t) => (t.id === taskId ? res.task : t)));
+        return true;
+      } catch (err) {
+        if (previous) setTasks((prev) => prev.map((t) => (t.id === taskId ? previous : t)));
+        if (previousSummary) setSummary(previousSummary);
+        showToast(err instanceof Error ? err.message : 'Gagal memperbarui tugas', 'error');
+        return false;
+      } finally {
+        pendingTaskWrites.current -= 1;
+        scheduleBackgroundRefresh();
+      }
+    },
+    [scheduleBackgroundRefresh, showToast],
+  );
+
+  const taskActions = useMemo<TaskActions>(() => ({ setTaskStatus }), [setTaskStatus]);
+
+  function handleToggleTaskQuick(taskId: string, currentStatus: string) {
+    void setTaskStatus(taskId, currentStatus === 'Selesai' ? 'Belum dimulai' : 'Selesai');
   }
 
   function handleQuickAction(action: 'task' | 'expense' | 'inspiration' | 'vendor' | 'compare' | 'guest') {
@@ -258,6 +304,7 @@ function PlannerWorkspace() {
   };
 
   return (
+    <TaskActionsProvider value={taskActions}>
     <AppShell
       activeTab={activeTab}
       onSelectTab={setActiveTab}
@@ -338,6 +385,7 @@ function PlannerWorkspace() {
         />
       )}
     </AppShell>
+    </TaskActionsProvider>
   );
 }
 
@@ -347,4 +395,42 @@ export default function App() {
       <PlannerWorkspace />
     </ToastProvider>
   );
+}
+
+/**
+ * Mirrors a task status change in the dashboard summary so the home screen
+ * updates instantly; the next background reload replaces it with server data.
+ */
+function applyTaskStatusToSummary(
+  summary: DashboardSummary,
+  taskId: string,
+  status: TaskItem['status'],
+): DashboardSummary {
+  const t = summary.tasks;
+  const target = [...t.upcoming, ...t.nearDeadline, ...t.overdueList].find((task) => task.id === taskId);
+  const done = status === 'Selesai';
+  const withoutDone = (list: TaskItem[]) => (done ? list.filter((task) => task.id !== taskId) : list);
+  if (!target || !done) {
+    return summary;
+  }
+  const pct = (completed: number, total: number) => (total > 0 ? Math.round((completed / total) * 100) : 0);
+  const completed = Math.min(t.total, t.completed + 1);
+  const engagementCompleted = target.eventType === 'engagement' ? t.engagementCompleted + 1 : t.engagementCompleted;
+  const weddingCompleted = target.eventType === 'engagement' ? t.weddingCompleted : t.weddingCompleted + 1;
+  return {
+    ...summary,
+    tasks: {
+      ...t,
+      completed,
+      pending: Math.max(0, t.pending - 1),
+      progressPercent: pct(completed, t.total),
+      engagementCompleted,
+      engagementProgressPercent: pct(engagementCompleted, t.engagementTotal),
+      weddingCompleted,
+      weddingProgressPercent: pct(weddingCompleted, t.weddingTotal),
+      upcoming: withoutDone(t.upcoming),
+      nearDeadline: withoutDone(t.nearDeadline),
+      overdueList: withoutDone(t.overdueList),
+    },
+  };
 }

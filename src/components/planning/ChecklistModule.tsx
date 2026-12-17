@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../lib/api.ts';
+import { nextToggleStatus, useTaskActions } from '../../lib/taskActions.tsx';
 import {
   formatDateID,
   formatTaskDeadline,
@@ -69,6 +70,7 @@ export function ChecklistModule({
   engagementDate,
 }: ChecklistModuleProps) {
   const { showToast } = useToast();
+  const { setTaskStatus } = useTaskActions();
   const [eventFilter, setEventFilter] = useState<'all' | EventScope>(lockedEventType || 'all');
   const [groupBy, setGroupBy] = useState<'month' | 'category' | 'calendar'>('month');
   const [filterCategory, setFilterCategory] = useState<string>('All');
@@ -284,18 +286,9 @@ export function ChecklistModule({
     }
   }
 
-  async function handleToggleComplete(task: TaskItem) {
-    const nextStatus: TaskStatus = task.status === 'Selesai' ? 'Belum dimulai' : 'Selesai';
-    try {
-      await apiRequest(`/api/tasks/${task.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({ status: nextStatus }),
-      });
-      await onRefresh();
-      showToast(nextStatus === 'Selesai' ? 'Tugas ditandai selesai' : 'Tugas dibuka kembali');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal memperbarui status', 'error');
-    }
+  function handleToggleComplete(task: TaskItem) {
+    // Updates instantly; saving and rollback-on-error happen in the background.
+    void setTaskStatus(task.id, nextToggleStatus(task));
   }
 
   async function handleAutoRescheduleEngagement() {
