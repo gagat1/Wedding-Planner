@@ -812,7 +812,10 @@ export async function createApiApp(): Promise<express.Express> {
     const guests = db.guests.filter((g) => g.weddingId === wid);
     const inspirations = db.inspirations.filter((i) => i.weddingId === wid);
 
-    const unpaidVendorRemaining = vendors.reduce((sum, v) => {
+    // Only vendors the couple actually booked owe money; prospects and
+    // shortlisted vendors are still just quotes.
+    const bookedVendors = vendors.filter((v) => v.status === 'Booked');
+    const unpaidVendorRemaining = bookedVendors.reduce((sum, v) => {
       const agreed = v.negotiatedPrice || v.quotationPrice || 0;
       const paid = v.dpAmount || 0;
       return sum + Math.max(0, agreed - paid);
@@ -830,10 +833,10 @@ export async function createApiApp(): Promise<express.Express> {
           amount: e.amount,
           dueDate: e.date,
         })),
-      ...vendors
+      ...bookedVendors
         .filter((v) => {
           const agreed = v.negotiatedPrice || v.quotationPrice || 0;
-          return agreed > (v.dpAmount || 0) && v.status !== 'Rejected';
+          return agreed > (v.dpAmount || 0);
         })
         .map((v) => {
           const agreed = v.negotiatedPrice || v.quotationPrice || 0;

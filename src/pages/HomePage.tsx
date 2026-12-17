@@ -408,13 +408,17 @@ export function HomePage({
           <div className="mt-3 flex items-center justify-between text-xs tabular-nums text-[#89847D]">
             <span>
               Sisa Dana:{' '}
-              <strong className={budget.remaining < 0 ? 'text-[#8F4A42]' : 'text-[#5C6D57]'}>
-                {formatCompactIDR(budget.remaining)}
-              </strong>
+              {budget.totalPlanned + budget.estimatedEngagementBudget + budget.estimatedTotalBudget > 0 ? (
+                <strong className={budget.remaining < 0 ? 'text-[#8F4A42]' : 'text-[#5C6D57]'}>
+                  {formatCompactIDR(budget.remaining)}
+                </strong>
+              ) : (
+                <strong className="text-[#89847D]">anggaran belum diatur</strong>
+              )}
             </span>
             <span>
               {budget.unpaidExpensesCount} tagihan
-              {budget.unpaidVendorRemaining > 0 ? ` · ${formatCompactIDR(budget.unpaidVendorRemaining)} sisa vendor` : ''}
+              {budget.unpaidVendorRemaining > 0 ? ` · ${formatCompactIDR(budget.unpaidVendorRemaining)} sisa vendor booked` : ''}
             </span>
           </div>
         </div>

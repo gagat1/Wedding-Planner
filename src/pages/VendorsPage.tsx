@@ -651,15 +651,17 @@ export function VendorsPage({
 
                     <div className="pt-2 border-t border-[#393737]/8 text-xs space-y-1 tabular-nums">
                       <div className="flex justify-between">
-                        <span className="text-[#89847D]">Harga Deal</span>
+                        <span className="text-[#89847D]">{vendor.status === 'Booked' ? 'Harga Deal' : 'Penawaran'}</span>
                         <span className="font-semibold text-[#393737]">{formatCompactIDR(dealPrice)}</span>
                       </div>
-                      <div className="flex justify-between">
-                        <span className="text-[#89847D]">Sisa Tagihan</span>
-                        <span className={remaining > 0 ? 'text-[#393737]' : 'text-[#5C6D57]'}>
-                          {formatCompactIDR(remaining)}
-                        </span>
-                      </div>
+                      {vendor.status === 'Booked' && (
+                        <div className="flex justify-between">
+                          <span className="text-[#89847D]">Sisa Tagihan</span>
+                          <span className={remaining > 0 ? 'text-[#393737]' : 'text-[#5C6D57]'}>
+                            {formatCompactIDR(remaining)}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2 pt-1">

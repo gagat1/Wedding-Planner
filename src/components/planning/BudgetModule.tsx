@@ -145,12 +145,13 @@ export function BudgetModule({
 
     const unpaidList = scopedExpenses.filter((e) => !e.isPaid);
     const unpaidExpensesTotal = unpaidList.reduce((s, e) => s + (e.amount || 0), 0);
-    const unpaidVendorRemaining = scopedVendors.reduce((sum, v) => {
+    const unpaidVendorRemaining = scopedVendors.filter((v) => v.status === 'Booked').reduce((sum, v) => {
       const agreed = v.negotiatedPrice || v.quotationPrice || 0;
       return sum + Math.max(0, agreed - (v.dpAmount || 0));
     }, 0);
 
     return {
+      hasBudget: budgetBase > 0,
       planned,
       paidActual,
       budgetBase,
@@ -349,9 +350,11 @@ export function BudgetModule({
         <div className="bg-[#FFFFFF] rounded-2xl p-4 border border-[#393737]/8">
           <p className="text-xs text-[#89847D]">Total Anggaran</p>
           <p className="text-lg sm:text-xl font-semibold text-[#393737] mt-1 tabular-nums truncate">
-            {formatCompactIDR(totals.budgetBase)}
+            {totals.hasBudget ? formatCompactIDR(totals.budgetBase) : 'Belum diatur'}
           </p>
-          <p className="text-[11px] text-[#89847D] mt-0.5 tabular-nums">{formatIDR(totals.planned)} teralokasi</p>
+          <p className="text-[11px] text-[#89847D] mt-0.5 tabular-nums">
+            {totals.hasBudget ? `${formatIDR(totals.planned)} teralokasi` : 'Isi estimasi di tiap pos'}
+          </p>
         </div>
         <div className="bg-[#FFFFFF] rounded-2xl p-4 border border-[#393737]/8">
           <p className="text-xs text-[#89847D]">Total Pengeluaran</p>
@@ -359,19 +362,21 @@ export function BudgetModule({
             {formatCompactIDR(totals.paidActual)}
           </p>
           <p className="text-[11px] text-[#5C6D57] mt-0.5 tabular-nums">
-            {totals.utilizationPercent}% terpakai
+            {totals.hasBudget ? `${totals.utilizationPercent}% dari anggaran` : 'sudah dibayar'}
           </p>
         </div>
         <div className="bg-[#FFFFFF] rounded-2xl p-4 border border-[#393737]/8">
           <p className="text-xs text-[#89847D]">Sisa Anggaran</p>
           <p
             className={`text-lg sm:text-xl font-semibold mt-1 tabular-nums truncate ${
-              totals.remaining < 0 ? 'text-[#8F4A42]' : 'text-[#5C6D57]'
+              !totals.hasBudget ? 'text-[#89847D]' : totals.remaining < 0 ? 'text-[#8F4A42]' : 'text-[#5C6D57]'
             }`}
           >
-            {formatCompactIDR(totals.remaining)}
+            {totals.hasBudget ? formatCompactIDR(totals.remaining) : '—'}
           </p>
-          <p className="text-[11px] text-[#89847D] mt-0.5">dari batas dana</p>
+          <p className="text-[11px] text-[#89847D] mt-0.5">
+            {!totals.hasBudget ? 'muncul setelah anggaran diisi' : totals.remaining < 0 ? 'melebihi anggaran' : 'dari total anggaran'}
+          </p>
         </div>
         <div className="bg-[#FFFFFF] rounded-2xl p-4 border border-[#393737]/8">
           <p className="text-xs text-[#89847D]">Belum Lunas</p>
@@ -379,7 +384,8 @@ export function BudgetModule({
             {formatCompactIDR(totals.unpaidExpensesTotal + totals.unpaidVendorRemaining)}
           </p>
           <p className="text-[11px] text-[#89847D] mt-0.5 tabular-nums">
-            {totals.unpaidList.length} tagihan · sisa vendor
+            {totals.unpaidList.length} tagihan
+            {totals.unpaidVendorRemaining > 0 ? ` + ${formatCompactIDR(totals.unpaidVendorRemaining)} sisa vendor booked` : ''}
           </p>
         </div>
       </div>
@@ -388,7 +394,9 @@ export function BudgetModule({
       <div className="bg-[#FFFFFF] rounded-2xl p-4 border border-[#393737]/8 space-y-2">
         <div className="flex items-center justify-between text-xs">
           <span className="text-[#89847D]">Persentase Penggunaan Anggaran</span>
-          <span className="font-semibold text-[#393737] tabular-nums">{totals.utilizationPercent}%</span>
+          <span className="font-semibold text-[#393737] tabular-nums">
+            {totals.hasBudget ? `${totals.utilizationPercent}%` : 'Anggaran belum diatur'}
+          </span>
         </div>
         <div className="h-2 rounded-full bg-[#EAE3D8] overflow-hidden">
           <div
@@ -465,7 +473,7 @@ export function BudgetModule({
               view === 'unpaid' ? 'bg-[#393737] text-white' : 'text-[#89847D]'
             }`}
           >
-            Belum Lunas ({totals.unpaidList.length})
+            Tagihan Tertunda ({totals.unpaidList.length})
           </button>
         </div>
 
