@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
   createChecklistTemplateTasks,
+  createDocumentTemplate,
   createMaharSeserahanTemplate,
   createEngagementChecklistTemplate,
   createInitialBudgetItems,
@@ -2118,6 +2119,24 @@ export async function createApiApp(): Promise<express.Express> {
   app.get('/api/documents', requireAuth, (req: AuthedRequest, res) => {
     const db = loadDatabase();
     res.json({ documents: db.documents.filter((d) => d.weddingId === req.wedding!.id) });
+  });
+
+  app.post('/api/documents/apply-template', requireAuth, (req: AuthedRequest, res) => {
+    const db = loadDatabase();
+    const wid = req.wedding!.id;
+    const existing = new Set(
+      db.documents.filter((d) => d.weddingId === wid).map((d) => d.name.trim().toLowerCase()),
+    );
+    const now = new Date().toISOString();
+    const created: WeddingDocument[] = [];
+    for (const seed of createDocumentTemplate(wid)) {
+      if (existing.has(seed.name.toLowerCase())) continue;
+      created.push({ ...seed, id: `doc-${crypto.randomUUID()}`, createdAt: now, updatedAt: now });
+      existing.add(seed.name.toLowerCase());
+    }
+    db.documents.unshift(...created);
+    saveDatabase(db);
+    res.json({ addedCount: created.length, documents: db.documents.filter((d) => d.weddingId === wid) });
   });
 
   app.post('/api/documents', requireAuth, (req: AuthedRequest, res) => {

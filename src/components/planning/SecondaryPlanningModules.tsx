@@ -2,7 +2,6 @@ import {
   CheckCircle2,
   Circle,
   ExternalLink,
-  FileText,
   Paperclip,
   Pencil,
   Plus,
@@ -491,6 +490,27 @@ export function MaharSeserahanModule({
 }
 
 // ── 2. WEDDING DOCUMENTS ────────────────────────────────────────
+const DOCUMENT_TYPES: { id: WeddingDocument['documentType']; label: string }[] = [
+  { id: 'Identity', label: 'Identitas' },
+  { id: 'KUA / Civil', label: 'KUA / Catatan Sipil' },
+  { id: 'Health & Lab', label: 'Kesehatan' },
+  { id: 'Venue Contract', label: 'Kontrak Venue' },
+  { id: 'Vendor Agreement', label: 'Perjanjian Vendor' },
+  { id: 'Other', label: 'Lainnya' },
+];
+
+const DOCUMENT_STATUS_LABEL: Record<DocumentStatus, string> = {
+  Pending: 'Belum disiapkan',
+  'In Progress': 'Sedang diurus',
+  Submitted: 'Sudah diserahkan',
+  Verified: 'Lengkap',
+};
+
+/** A document is ticked off once it has been handed in or verified. */
+function isDocumentDone(doc: WeddingDocument): boolean {
+  return doc.status === 'Submitted' || doc.status === 'Verified';
+}
+
 export function DocumentsModule({
   documents,
   onRefresh,
@@ -515,6 +535,41 @@ export function DocumentsModule({
     fileName: '',
     notes: '',
   });
+
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'done'>('all');
+  const [applyingTemplate, setApplyingTemplate] = useState(false);
+  const doneCount = documents.filter(isDocumentDone).length;
+  const donePercent = documents.length > 0 ? Math.round((doneCount / documents.length) * 100) : 0;
+  const visibleDocs = documents.filter((d) =>
+    statusFilter === 'all' ? true : statusFilter === 'done' ? isDocumentDone(d) : !isDocumentDone(d),
+  );
+
+  function handleToggleDone(doc: WeddingDocument) {
+    // Updates instantly through the optimistic layer; rolled back on failure.
+    const status: DocumentStatus = isDocumentDone(doc) ? 'Pending' : 'Verified';
+    apiRequest(`/api/documents/${doc.id}`, { method: 'PUT', body: JSON.stringify({ status }) }).catch(
+      (err: unknown) => {
+        showToast(err instanceof Error ? err.message : 'Gagal memperbarui status', 'error');
+      },
+    );
+  }
+
+  async function handleApplyTemplate() {
+    setApplyingTemplate(true);
+    try {
+      const res = await apiRequest<{ addedCount: number }>('/api/documents/apply-template', { method: 'POST' });
+      showToast(
+        res.addedCount > 0
+          ? `${res.addedCount} dokumen rekomendasi ditambahkan`
+          : 'Semua dokumen rekomendasi sudah ada di daftar',
+      );
+      await onRefresh();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menambahkan rekomendasi', 'error');
+    } finally {
+      setApplyingTemplate(false);
+    }
+  }
 
   function openCreate() {
     setEditing(null);
@@ -597,67 +652,167 @@ export function DocumentsModule({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-xs text-[#89847D]">
-            {documents.filter((d) => d.status === 'Verified').length} dari {documents.length} dokumen terverifikasi
-          </p>
+      <div className="bg-[#FFFFFF] rounded-2xl p-4 border border-[#393737]/8">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="tabular-nums">
+            <p className="text-xs text-[#89847D]">Checklist Dokumen Nikah</p>
+            <p className="text-lg font-semibold text-[#393737]">
+              {doneCount}/{documents.length} lengkap
+              <span className="text-xs font-medium text-[#89847D] ml-2">{donePercent}%</span>
+            </p>
+            <p className="text-[11px] text-[#89847D]">Syarat dapat sedikit berbeda di tiap KUA, konfirmasi ke KUA setempat.</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleApplyTemplate}
+              disabled={applyingTemplate}
+              className="min-h-[40px] px-3.5 rounded-full border border-[#393737]/15 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#5C6D57]" />
+              <span>{applyingTemplate ? 'Menambahkan...' : 'Rekomendasi'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={openCreate}
+              className="min-h-[40px] px-4 rounded-full bg-[var(--accent-primary)] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Dokumen</span>
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="min-h-[42px] px-4 rounded-full bg-[var(--accent-primary)] text-white text-xs font-semibold flex items-center gap-1.5"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Dokumen</span>
-        </button>
+        <div className="mt-3.5 h-2 rounded-full bg-[#EAE3D8] overflow-hidden">
+          <div className="h-full bg-[#5C6D57] rounded-full transition-all" style={{ width: `${donePercent}%` }} />
+        </div>
       </div>
 
-      <div className="bg-[#FFFFFF] rounded-2xl border border-[#393737]/8 divide-y divide-[#393737]/8">
-        {documents.map((doc) => (
-          <div key={doc.id} className="p-4 flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-[#393737] flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-[#5C6D57] shrink-0" />
-                <span className="truncate">{doc.name}</span>
-              </p>
-              <p className="text-xs text-[#89847D] mt-0.5">
-                {doc.documentType} · {doc.owner} · <span className="text-[#5C6D57] font-medium">{doc.status}</span>
-                {doc.submissionDeadline && ` · Batas ${formatDateID(doc.submissionDeadline)}`}
-              </p>
-              {doc.fileUrl && isSafeHttpUrl(doc.fileUrl) && (
-                <a
-                  href={doc.fileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-[#5C6D57] inline-flex items-center gap-1 mt-1.5"
-                >
-                  <Paperclip className="w-3 h-3" />
-                  <span>{doc.fileName || 'Lihat Berkas'}</span>
-                </a>
-              )}
-            </div>
-            <div className="flex items-center shrink-0 -mr-2">
+      {documents.length === 0 ? (
+        <div className="bg-[#FFFFFF] rounded-2xl p-6 border border-dashed border-[#393737]/20 text-center space-y-3">
+          <p className="text-sm font-medium text-[#393737]">Belum ada daftar dokumen</p>
+          <p className="text-xs text-[#89847D]">
+            Mulai dari daftar rekomendasi (identitas, berkas KUA, kesehatan, kontrak venue &amp; vendor), lalu sesuaikan
+            dengan ketentuan KUA setempat.
+          </p>
+          <button
+            type="button"
+            onClick={handleApplyTemplate}
+            disabled={applyingTemplate}
+            className="min-h-[44px] px-5 rounded-full bg-[var(--accent-primary)] text-white text-sm font-semibold inline-flex items-center gap-2"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{applyingTemplate ? 'Menambahkan...' : 'Gunakan Daftar Rekomendasi'}</span>
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center gap-1 p-1 bg-[#FFFFFF] rounded-full border border-[#393737]/10 w-fit">
+            {(
+              [
+                ['all', 'Semua'],
+                ['pending', 'Belum'],
+                ['done', 'Lengkap'],
+              ] as const
+            ).map(([id, label]) => (
               <button
+                key={id}
                 type="button"
-                onClick={() => openEdit(doc)}
-                aria-label="Edit dokumen"
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#89847D]"
+                onClick={() => setStatusFilter(id)}
+                className={`min-h-[36px] px-3.5 rounded-full text-xs font-medium transition-colors ${
+                  statusFilter === id ? 'bg-[#393737] text-white' : 'text-[#89847D]'
+                }`}
               >
-                <Pencil className="w-4 h-4" />
+                {label}
               </button>
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(doc)}
-                aria-label="Hapus dokumen"
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#89847D] hover:text-[#8F4A42]"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
+            ))}
           </div>
-        ))}
-      </div>
+
+          {DOCUMENT_TYPES.map((type) => {
+            const all = documents.filter((d) => d.documentType === type.id);
+            const shown = visibleDocs.filter((d) => d.documentType === type.id);
+            if (shown.length === 0) return null;
+            const done = all.filter(isDocumentDone).length;
+            return (
+              <section key={type.id} className="bg-[#FFFFFF] rounded-2xl border border-[#393737]/8 overflow-hidden">
+                <div className="px-4 py-3 flex items-center justify-between border-b border-[#393737]/8">
+                  <h3 className="text-sm font-semibold text-[#393737]">{type.label}</h3>
+                  <span className="text-xs text-[#89847D] tabular-nums">
+                    {done}/{all.length} lengkap
+                  </span>
+                </div>
+                <div className="divide-y divide-[#393737]/8">
+                  {shown.map((doc) => {
+                    const isDone = isDocumentDone(doc);
+                    return (
+                      <div key={doc.id} className="p-4 flex items-start gap-3">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleDone(doc)}
+                          aria-label={isDone ? `Batalkan lengkap ${doc.name}` : `Tandai lengkap ${doc.name}`}
+                          className="min-w-[44px] min-h-[44px] -ml-2 -my-1 flex items-center justify-center shrink-0 text-[#5C6D57]"
+                        >
+                          {isDone ? (
+                            <CheckCircle2 className="w-5 h-5 fill-[#EEF1EC]" />
+                          ) : (
+                            <Circle className="w-5 h-5 text-[#89847D]" />
+                          )}
+                        </button>
+                        <div className="flex-1 min-w-0">
+                          <p className={`text-sm font-medium ${isDone ? 'line-through text-[#89847D]' : 'text-[#393737]'}`}>
+                            {doc.name}
+                          </p>
+                          <p className="text-xs text-[#89847D] mt-0.5">
+                            {doc.owner} ·{' '}
+                            <span className="text-[#5C6D57] font-medium">
+                              {DOCUMENT_STATUS_LABEL[doc.status] ?? doc.status}
+                            </span>
+                            {doc.submissionDeadline && ` · Batas ${formatDateID(doc.submissionDeadline)}`}
+                          </p>
+                          {doc.notes && <p className="text-xs text-[#89847D] mt-1">{doc.notes}</p>}
+                          {doc.fileUrl && isSafeHttpUrl(doc.fileUrl) && (
+                            <a
+                              href={doc.fileUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-[#5C6D57] inline-flex items-center gap-1 mt-1.5"
+                            >
+                              <Paperclip className="w-3 h-3" />
+                              <span>{doc.fileName || 'Lihat Berkas'}</span>
+                            </a>
+                          )}
+                        </div>
+                        <div className="flex items-center shrink-0 -mr-2">
+                          <button
+                            type="button"
+                            onClick={() => openEdit(doc)}
+                            aria-label="Edit dokumen"
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#89847D]"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(doc)}
+                            aria-label="Hapus dokumen"
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#89847D] hover:text-[#8F4A42]"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+          {visibleDocs.length === 0 && (
+            <p className="text-sm text-[#89847D] text-center py-6">
+              {statusFilter === 'done' ? 'Belum ada dokumen yang lengkap.' : 'Semua dokumen sudah lengkap.'}
+            </p>
+          )}
+        </>
+      )}
 
       <BottomSheet
         open={formOpen}
@@ -716,10 +871,10 @@ export function DocumentsModule({
               onChange={(e) => setForm({ ...form, status: e.target.value as DocumentStatus })}
               className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#F8F6F1] border border-[#393737]/12 text-sm"
             >
-              <option value="Pending">Pending</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Submitted">Submitted</option>
-              <option value="Verified">Verified</option>
+              <option value="Pending">Belum disiapkan</option>
+              <option value="In Progress">Sedang diurus</option>
+              <option value="Submitted">Sudah diserahkan</option>
+              <option value="Verified">Lengkap</option>
             </select>
           </div>
           <div>

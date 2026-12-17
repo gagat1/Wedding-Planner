@@ -435,6 +435,59 @@ export function createMaharSeserahanTemplate(
   }));
 }
 
+/**
+ * Recommended marriage paperwork for a Muslim wedding registered at the KUA,
+ * plus the contracts most couples keep. Requirements differ slightly per KUA,
+ * so notes point couples to confirm with their local office.
+ */
+export function createDocumentTemplate(
+  weddingId: string,
+): Omit<WeddingDocument, 'id' | 'createdAt' | 'updatedAt'>[] {
+  type Seed = [WeddingDocument['documentType'], string, string, string];
+  const both = 'Saya & Pasangan';
+  const seeds: Seed[] = [
+    // Identitas
+    ['Identity', 'Fotokopi KTP calon pengantin', both, 'Masing-masing calon pengantin; siapkan beberapa lembar cadangan.'],
+    ['Identity', 'Fotokopi Kartu Keluarga', both, 'Pastikan data di KK sama dengan KTP dan akta kelahiran.'],
+    ['Identity', 'Fotokopi akta kelahiran / ijazah', both, 'Dipakai untuk mencocokkan nama dan tanggal lahir.'],
+    ['Identity', 'Pas foto 2x3 & 4x6 latar biru', both, 'Jumlah lembar mengikuti ketentuan KUA setempat (umumnya 4–5 lembar per ukuran).'],
+    ['Identity', 'Fotokopi KTP orang tua / wali', 'Keluarga', 'Termasuk KTP wali nikah dari pihak calon pengantin wanita.'],
+    ['Identity', 'Fotokopi KTP dua orang saksi', 'Keluarga', 'Saksi beragama Islam, baligh, dan berakal.'],
+    // KUA
+    ['KUA / Civil', 'Surat pengantar RT/RW', both, 'Diurus di domisili masing-masing calon pengantin.'],
+    ['KUA / Civil', 'Surat pengantar nikah dari kelurahan/desa (N1)', both, 'Bawa surat pengantar RT/RW ke kantor kelurahan/desa.'],
+    ['KUA / Civil', 'Surat permohonan kehendak nikah (N2)', both, ''],
+    ['KUA / Civil', 'Surat persetujuan mempelai (N4)', both, 'Ditandatangani kedua calon pengantin.'],
+    ['KUA / Civil', 'Surat izin orang tua (N5)', 'Keluarga', 'Wajib bagi calon pengantin yang belum berusia 21 tahun.'],
+    ['KUA / Civil', 'Pendaftaran nikah online (SIMKAH)', both, 'Daftar paling lambat 10 hari kerja sebelum akad; simpan bukti pendaftarannya.'],
+    ['KUA / Civil', 'Surat rekomendasi / numpang nikah', both, 'Hanya jika akad dilaksanakan di luar kecamatan domisili salah satu calon pengantin.'],
+    ['KUA / Civil', 'Bukti setor PNBP nikah', both, 'Hanya jika akad di luar kantor KUA atau di luar jam kerja; nikah di kantor KUA pada jam kerja tidak dipungut biaya.'],
+    ['KUA / Civil', 'Sertifikat bimbingan perkawinan', both, 'Ikuti bimbingan perkawinan (Bimwin) yang diadakan KUA/Kemenag sebelum akad.'],
+    ['KUA / Civil', 'Akta cerai / surat kematian pasangan', both, 'Opsional: hanya bagi calon pengantin berstatus duda/janda.'],
+    ['KUA / Civil', 'Surat izin atasan / komandan', both, 'Opsional: bagi anggota TNI/Polri atau instansi yang mensyaratkan.'],
+    // Kesehatan
+    ['Health & Lab', 'Surat keterangan sehat', both, 'Dari puskesmas atau dokter; sebagian daerah mensyaratkan tes pranikah.'],
+    ['Health & Lab', 'Kartu / sertifikat imunisasi TT', 'Pasangan', 'Untuk calon pengantin wanita; tanyakan ke puskesmas apakah wajib di daerah Anda.'],
+    // Venue & vendor
+    ['Venue Contract', 'Kontrak sewa venue', both, 'Catat jadwal pelunasan, jam pakai, dan ketentuan pembatalan.'],
+    ['Vendor Agreement', 'Kontrak katering', both, 'Pastikan jumlah porsi, menu, dan jadwal tes rasa tercantum.'],
+    ['Vendor Agreement', 'Kontrak dekorasi', both, ''],
+    ['Vendor Agreement', 'Kontrak MUA & busana', both, ''],
+    ['Vendor Agreement', 'Kontrak foto & video', both, 'Cantumkan jumlah foto/video yang diterima dan tenggat penyerahannya.'],
+    // Setelah menikah
+    ['Other', 'Buku nikah & kartu nikah digital', both, 'Diterima setelah akad; periksa ejaan nama dan tanggal sebelum pulang.'],
+    ['Other', 'Pembaruan KK & KTP (status menikah)', both, 'Urus di Dukcapil setelah menikah dengan membawa buku nikah.'],
+  ];
+  return seeds.map(([documentType, name, owner, notes]) => ({
+    weddingId,
+    name,
+    documentType,
+    owner,
+    status: 'Pending',
+    notes,
+  }));
+}
+
 export function createChecklistTemplateTasks(
   weddingId: string,
   weddingDateISO?: string,
