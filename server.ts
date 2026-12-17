@@ -9,6 +9,7 @@ import {
   createInitialBudgetItems,
   createInitialMilestones,
   hashPassword,
+  initDatabase,
   loadDatabase,
   logActivity,
   offsetFromBaseDate,
@@ -18,6 +19,7 @@ import {
   type DatabaseState,
   type StoredUser,
 } from './server/store.ts';
+import { isSupabaseConfigured, uploadToSupabaseStorage } from './server/supabase.ts';
 import {
   daysUntilJakarta,
   daysUntilJakartaNullable,
@@ -195,11 +197,12 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): voi
 }
 
 async function startServer() {
+  await initDatabase();
   const app = express();
   app.use(express.json({ limit: '12mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+    res.json({ ok: true, storage: isSupabaseConfigured() ? 'supabase' : 'local' });
   });
 
   // ── AUTH & SESSION ROUTES ────────────────────────────────────
@@ -405,7 +408,7 @@ async function startServer() {
   });
 
   // ── SECURE FILE UPLOADS ──────────────────────────────────────
-  app.post('/api/uploads', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/uploads', requireAuth, async (req: AuthedRequest, res) => {
     const { fileName, mimeType, base64Data } = req.body ?? {};
     const mimeToExt: Record<string, string> = {
       'image/jpeg': 'jpg',
@@ -415,7 +418,8 @@ async function startServer() {
       'image/gif': 'gif',
       'application/pdf': 'pdf',
     };
-    const ext = typeof mimeType === 'string' ? mimeToExt[mimeType.toLowerCase()] : undefined;
+    const normalizedMime = typeof mimeType === 'string' ? mimeType.toLowerCase() : '';
+    const ext = mimeToExt[normalizedMime];
     if (!ext || typeof base64Data !== 'string') {
       res.status(400).json({ error: 'Format file tidak didukung. Gunakan JPG, PNG, WEBP, atau PDF.' });
       return;
@@ -427,6 +431,21 @@ async function startServer() {
       return;
     }
     const safeFileName = `${crypto.randomUUID()}.${ext}`;
+    const displayFileName =
+      typeof fileName === 'string' && fileName.trim() ? fileName.trim() : safeFileName;
+
+    if (isSupabaseConfigured()) {
+      try {
+        const publicUrl = await uploadToSupabaseStorage(safeFileName, buffer, normalizedMime);
+        if (publicUrl) {
+          res.status(201).json({ url: publicUrl, fileName: displayFileName });
+          return;
+        }
+      } catch (err) {
+        console.error('Supabase Storage upload error, falling back to local:', err);
+      }
+    }
+
     const targetPath = path.resolve(UPLOADS_DIR, safeFileName);
     if (!targetPath.startsWith(UPLOADS_DIR + path.sep)) {
       res.status(400).json({ error: 'Nama file tidak valid.' });
@@ -435,7 +454,7 @@ async function startServer() {
     fs.writeFileSync(targetPath, buffer);
     res.status(201).json({
       url: `/api/uploads/${safeFileName}`,
-      fileName: typeof fileName === 'string' && fileName.trim() ? fileName.trim() : safeFileName,
+      fileName: displayFileName,
     });
   });
 

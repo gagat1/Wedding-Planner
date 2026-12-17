@@ -21,6 +21,11 @@ import type {
   WeddingDocument,
   WeddingMember,
 } from '../src/types/wedding.ts';
+import {
+  enqueueSupabaseSync,
+  isSupabaseConfigured,
+  loadStateFromSupabase,
+} from './supabase.ts';
 
 export interface StoredUser extends UserProfile {
   passwordHash: string;
@@ -1293,6 +1298,36 @@ function migrateDatabase(state: DatabaseState): DatabaseState {
 
 let cachedState: DatabaseState | null = null;
 
+export async function initDatabase(): Promise<DatabaseState> {
+  if (isSupabaseConfigured()) {
+    try {
+      const supaState = await loadStateFromSupabase();
+      if (supaState) {
+        cachedState = migrateDatabase(supaState);
+        saveLocalMirror(cachedState);
+        console.log('Loaded workspace state from Supabase');
+        return cachedState;
+      }
+      const seeded = createInitialSeed();
+      cachedState = seeded;
+      saveLocalMirror(seeded);
+      await enqueueSupabaseSync(seeded);
+      console.log('Seeded initial workspace state into Supabase');
+      return seeded;
+    } catch (err) {
+      console.error('Supabase init fallback to local store:', err);
+    }
+  }
+  return loadDatabase();
+}
+
+function saveLocalMirror(state: DatabaseState): void {
+  ensureDataDirs();
+  const tmpFile = `${DB_FILE}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), 'utf8');
+  fs.renameSync(tmpFile, DB_FILE);
+}
+
 export function loadDatabase(): DatabaseState {
   if (cachedState) return cachedState;
   ensureDataDirs();
@@ -1300,23 +1335,23 @@ export function loadDatabase(): DatabaseState {
     try {
       const raw = fs.readFileSync(DB_FILE, 'utf8');
       cachedState = migrateDatabase(JSON.parse(raw) as DatabaseState);
-      saveDatabase(cachedState);
+      saveLocalMirror(cachedState);
       return cachedState;
     } catch (err) {
       console.error('Failed to read existing wedding DB file, reinitializing:', err);
     }
   }
   cachedState = createInitialSeed();
-  saveDatabase(cachedState);
+  saveLocalMirror(cachedState);
   return cachedState;
 }
 
 export function saveDatabase(state: DatabaseState): void {
-  ensureDataDirs();
   cachedState = state;
-  const tmpFile = `${DB_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), 'utf8');
-  fs.renameSync(tmpFile, DB_FILE);
+  saveLocalMirror(state);
+  if (isSupabaseConfigured()) {
+    void enqueueSupabaseSync(state);
+  }
 }
 
 export function logActivity(
