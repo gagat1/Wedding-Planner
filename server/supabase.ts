@@ -1105,6 +1105,8 @@ async function applyDiffToSupabase(client: SupabaseClient, state: DatabaseState)
   lastSnapshot = buildSnapshot(nextTables);
 }
 
+let pendingSyncError: Error | null = null;
+
 export function enqueueSupabaseSync(state: DatabaseState): Promise<void> {
   const client = getSupabaseClient();
   if (!client) return Promise.resolve();
@@ -1114,10 +1116,26 @@ export function enqueueSupabaseSync(state: DatabaseState): Promise<void> {
     .then(() => applyDiffToSupabase(client, snapshotCopy))
     .catch((err) => {
       console.error('Supabase sync error:', err);
+      pendingSyncError = err instanceof Error ? err : new Error(String(err));
+      // The failed rows were never written, so the snapshot no longer matches
+      // Supabase: forget it so the next sync upserts everything again.
+      lastSnapshot = null;
     });
   return syncQueue;
 }
 
 export function flushSupabaseSync(): Promise<void> {
   return syncQueue;
+}
+
+/**
+ * Waits for queued writes and returns (then clears) the error of any write
+ * that failed since the last call, so the caller can report it instead of
+ * the change silently disappearing on the next reload.
+ */
+export async function flushSupabaseSyncAndTakeError(): Promise<Error | null> {
+  await syncQueue;
+  const err = pendingSyncError;
+  pendingSyncError = null;
+  return err;
 }

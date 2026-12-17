@@ -111,6 +111,24 @@ function PlannerWorkspace() {
     }
   }, [showToast]);
 
+  // On Vercel without a working Supabase connection, edits only live in one
+  // serverless instance's /tmp and disappear on refresh: say so up front.
+  const warnIfStorageIsEphemeral = useCallback(async () => {
+    try {
+      const health = await apiRequest<{ storage: string; runtime: string; supabaseIssue?: string | null }>(
+        '/api/health',
+      );
+      if (health.runtime === 'vercel' && health.storage !== 'supabase') {
+        showToast(
+          `Penyimpanan permanen belum aktif, perubahan bisa hilang saat refresh. ${health.supabaseIssue ?? ''}`.trim(),
+          'error',
+        );
+      }
+    } catch {
+      // Health check is advisory only.
+    }
+  }, [showToast]);
+
   const initWorkspace = useCallback(async () => {
     setBooting(true);
     setBootError('');
@@ -125,6 +143,7 @@ function PlannerWorkspace() {
           setUser(res.user);
           setWedding(res.wedding);
           await loadAllWeddingData();
+          void warnIfStorageIsEphemeral();
           return;
         } catch (err) {
           lastErr = err;
@@ -144,7 +163,7 @@ function PlannerWorkspace() {
     } finally {
       setBooting(false);
     }
-  }, [loadAllWeddingData]);
+  }, [loadAllWeddingData, warnIfStorageIsEphemeral]);
 
   useEffect(() => {
     void initWorkspace();

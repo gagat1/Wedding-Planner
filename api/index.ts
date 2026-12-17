@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createApiApp } from '../server.ts';
 import { refreshDatabaseFromSupabaseIfStale } from '../server/store.ts';
-import { flushSupabaseSync } from '../server/supabase.ts';
+import { flushSupabaseSyncAndTakeError } from '../server/supabase.ts';
 
 export const config = {
   api: {
@@ -26,11 +26,25 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return origEnd(...args);
     }
     flushed = true;
-    void flushSupabaseSync()
-      .catch((err) => {
-        console.error('Supabase flush error before response end:', err);
-      })
-      .finally(() => {
+    void flushSupabaseSyncAndTakeError()
+      .catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))))
+      .then((syncErr) => {
+        // A write that did not reach Supabase would vanish on the next request
+        // (state is reloaded from Supabase), so fail this one loudly instead.
+        if (syncErr && !res.headersSent && res.statusCode < 400) {
+          console.error('Supabase write failed for', req.method, req.url, syncErr);
+          const body = JSON.stringify({
+            error: 'Perubahan gagal disimpan ke database.',
+            detail: syncErr.message,
+            path: `${req.method} ${(req.url || '').split('?')[0]}`,
+          });
+          res.statusCode = 500;
+          res.removeHeader('ETag');
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Content-Length', Buffer.byteLength(body));
+          origEnd(body);
+          return;
+        }
         origEnd(...args);
       });
     return res;
