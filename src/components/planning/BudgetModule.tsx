@@ -298,20 +298,19 @@ export function BudgetModule({
     }
   }
 
-  async function handleDelete() {
+  function handleDelete() {
     if (!deleteTarget) return;
-    setSaving(true);
-    try {
-      const endpoint = deleteTarget.kind === 'budget' ? `/api/budgets/${deleteTarget.id}` : `/api/expenses/${deleteTarget.id}`;
-      await apiRequest(endpoint, { method: 'DELETE' });
-      showToast('Data dihapus');
-      setDeleteTarget(null);
-      await onRefresh();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
-    } finally {
-      setSaving(false);
-    }
+    const target = deleteTarget;
+    const endpoint = target.kind === 'budget' ? `/api/budgets/${target.id}` : `/api/expenses/${target.id}`;
+    // Close right away: the item disappears optimistically and is put back
+    // (with an error toast) if the delete fails.
+    showToast('Data dihapus');
+    setDeleteTarget(null);
+    apiRequest(endpoint, { method: 'DELETE' })
+      .then(() => onRefresh())
+      .catch((err: unknown) => {
+        showToast(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
+      });
   }
 
   const budgetModalCategories = categoriesForScope(lockedEventType || bForm.eventType);

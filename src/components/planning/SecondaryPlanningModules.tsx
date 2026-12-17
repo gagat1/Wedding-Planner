@@ -123,19 +123,18 @@ export function MaharSeserahanModule({
     }
   }
 
-  async function handleDelete() {
+  function handleDelete() {
     if (!deleteTarget) return;
-    setSaving(true);
-    try {
-      await apiRequest(`/api/items/${deleteTarget.id}`, { method: 'DELETE' });
-      setDeleteTarget(null);
-      showToast('Item dihapus');
-      await onRefresh();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
-    } finally {
-      setSaving(false);
-    }
+    const target = deleteTarget;
+    // Close right away: the item disappears optimistically and is put back
+    // (with an error toast) if the delete fails.
+    setDeleteTarget(null);
+    showToast('Item dihapus');
+    apiRequest(`/api/items/${target.id}`, { method: 'DELETE' })
+      .then(() => onRefresh())
+      .catch((err: unknown) => {
+        showToast(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
+      });
   }
 
   return (
@@ -413,19 +412,18 @@ export function DocumentsModule({
     }
   }
 
-  async function handleDelete() {
+  function handleDelete() {
     if (!deleteTarget) return;
-    setSaving(true);
-    try {
-      await apiRequest(`/api/documents/${deleteTarget.id}`, { method: 'DELETE' });
-      setDeleteTarget(null);
-      showToast('Dokumen dihapus');
-      await onRefresh();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
-    } finally {
-      setSaving(false);
-    }
+    const target = deleteTarget;
+    // Close right away: the item disappears optimistically and is put back
+    // (with an error toast) if the delete fails.
+    setDeleteTarget(null);
+    showToast('Dokumen dihapus');
+    apiRequest(`/api/documents/${target.id}`, { method: 'DELETE' })
+      .then(() => onRefresh())
+      .catch((err: unknown) => {
+        showToast(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
+      });
   }
 
   return (
@@ -683,19 +681,18 @@ export function RundownModule({
     }
   }
 
-  async function handleDelete() {
+  function handleDelete() {
     if (!deleteTarget) return;
-    setSaving(true);
-    try {
-      await apiRequest(`/api/events/${deleteTarget.id}`, { method: 'DELETE' });
-      setDeleteTarget(null);
-      showToast('Sesi rundown dihapus');
-      await onRefresh();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
-    } finally {
-      setSaving(false);
-    }
+    const target = deleteTarget;
+    // Close right away: the item disappears optimistically and is put back
+    // (with an error toast) if the delete fails.
+    setDeleteTarget(null);
+    showToast('Sesi rundown dihapus');
+    apiRequest(`/api/events/${target.id}`, { method: 'DELETE' })
+      .then(() => onRefresh())
+      .catch((err: unknown) => {
+        showToast(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
+      });
   }
 
   return (

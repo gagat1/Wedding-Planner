@@ -341,35 +341,35 @@ export function InspirationPage({ inspirations, vendors, onRefresh }: Inspiratio
     }
   }
 
-  async function handleToggleFavorite(item: Inspiration) {
-    try {
-      await apiRequest(`/api/inspirations/${item.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({ isFavorite: !item.isFavorite }),
-      });
-      await onRefresh();
-      if (detailItem?.id === item.id) {
-        setDetailItem({ ...item, isFavorite: !item.isFavorite });
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal memperbarui favorit', 'error');
+  function handleToggleFavorite(item: Inspiration) {
+    // The gallery updates optimistically; mirror it in the open detail view.
+    if (detailItem?.id === item.id) {
+      setDetailItem({ ...item, isFavorite: !item.isFavorite });
     }
+    apiRequest(`/api/inspirations/${item.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ isFavorite: !item.isFavorite }),
+    })
+      .then(() => onRefresh())
+      .catch((err: unknown) => {
+        setDetailItem((current) => (current?.id === item.id ? item : current));
+        showToast(err instanceof Error ? err.message : 'Gagal memperbarui favorit', 'error');
+      });
   }
 
-  async function handleDelete() {
+  function handleDelete() {
     if (!deleteTarget) return;
-    setSaving(true);
-    try {
-      await apiRequest(`/api/inspirations/${deleteTarget.id}`, { method: 'DELETE' });
-      showToast('Inspirasi dihapus');
-      setDeleteTarget(null);
-      setDetailItem(null);
-      await onRefresh();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
-    } finally {
-      setSaving(false);
-    }
+    const target = deleteTarget;
+    // Close right away: the item disappears optimistically and is put back
+    // (with an error toast) if the delete fails.
+    showToast('Inspirasi dihapus');
+    setDeleteTarget(null);
+    setDetailItem(null);
+    apiRequest(`/api/inspirations/${target.id}`, { method: 'DELETE' })
+      .then(() => onRefresh())
+      .catch((err: unknown) => {
+        showToast(err instanceof Error ? err.message : 'Gagal menghapus', 'error');
+      });
   }
 
   const renderMasonryGrid = (list: Inspiration[]) => (

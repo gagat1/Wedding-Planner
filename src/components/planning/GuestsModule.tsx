@@ -152,19 +152,18 @@ export function GuestsModule({ guests, lockedEventType, onRefresh }: GuestsModul
     }
   }
 
-  async function handleDelete() {
+  function handleDelete() {
     if (!deleteTarget) return;
-    setSaving(true);
-    try {
-      await apiRequest(`/api/guests/${deleteTarget.id}`, { method: 'DELETE' });
-      setDeleteTarget(null);
-      showToast('Tamu dihapus');
-      await onRefresh();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal menghapus tamu', 'error');
-    } finally {
-      setSaving(false);
-    }
+    const target = deleteTarget;
+    // Close right away: the item disappears optimistically and is put back
+    // (with an error toast) if the delete fails.
+    setDeleteTarget(null);
+    showToast('Tamu dihapus');
+    apiRequest(`/api/guests/${target.id}`, { method: 'DELETE' })
+      .then(() => onRefresh())
+      .catch((err: unknown) => {
+        showToast(err instanceof Error ? err.message : 'Gagal menghapus tamu', 'error');
+      });
   }
 
   return (

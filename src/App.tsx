@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { AppShell, type MainTab, type PlanningSubModule } from './components/layout/AppShell.tsx';
 import { WeddingWizard } from './components/onboarding/WeddingWizard.tsx';
 import { ToastProvider, useToast } from './components/ui/Toast.tsx';
-import { apiRequest, setAuthToken } from './lib/api.ts';
-import { TaskActionsProvider, type TaskActions } from './lib/taskActions.tsx';
+import { apiRequest, setAuthToken, setMutationListener, type MutationEvent } from './lib/api.ts';
 import { HomePage } from './pages/HomePage.tsx';
 import { InspirationPage } from './pages/InspirationPage.tsx';
 import { PlanningHubPage } from './pages/PlanningHubPage.tsx';
@@ -59,19 +58,17 @@ function PlannerWorkspace() {
     }
   }, [user?.themePreference]);
 
-  // Bumped on every optimistic task change. A data load that started before
-  // the latest change carries stale task data, so it must not overwrite the
-  // optimistic state.
-  const tasksRef = useRef(tasks);
-  tasksRef.current = tasks;
-  const summaryRef = useRef(summary);
-  summaryRef.current = summary;
-  const taskWriteVersion = useRef(0);
-  const pendingTaskWrites = useRef(0);
+  // Bumped on every optimistic write. A data load that started before the
+  // latest write carries stale data, so it must not overwrite the optimistic
+  // state; another quiet reload is scheduled instead.
+  const writeVersion = useRef(0);
+  const pendingWrites = useRef(0);
+  const backgroundRefreshTimer = useRef<number | undefined>(undefined);
+  const refreshSoonRef = useRef<() => void>(() => {});
 
   const loadAllWeddingData = useCallback(async () => {
     setLoadingData(true);
-    const versionAtStart = taskWriteVersion.current;
+    const versionAtStart = writeVersion.current;
     try {
       const [
         meRes,
@@ -101,14 +98,15 @@ function PlannerWorkspace() {
         apiRequest<{ events: RundownEvent[] }>('/api/events'),
       ]);
 
+      if (versionAtStart !== writeVersion.current || pendingWrites.current > 0) {
+        refreshSoonRef.current();
+        return;
+      }
       setUser(meRes.user);
       setWedding(meRes.wedding);
       setMembers(meRes.members);
-      const tasksAreFresh = versionAtStart === taskWriteVersion.current && pendingTaskWrites.current === 0;
-      if (tasksAreFresh) {
-        setSummary(dashRes);
-        setTasks(tasksRes.tasks);
-      }
+      setSummary(dashRes);
+      setTasks(tasksRes.tasks);
       setMilestones(milestonesRes.milestones);
       setBudgets(budgetsRes.budgets);
       setExpenses(budgetsRes.expenses);
@@ -184,48 +182,139 @@ function PlannerWorkspace() {
     void initWorkspace();
   }, [initWorkspace]);
 
-  // Once the last in-flight task save settles, reload quietly so derived data
-  // (dashboard counts, milestone progress) catches up with the server.
-  const backgroundRefreshTimer = useRef<number | undefined>(undefined);
-  const scheduleBackgroundRefresh = useCallback(() => {
+  // Debounced quiet reload so derived data (dashboard counts, budget totals,
+  // milestone progress) catches up with the server after writes settle.
+  const refreshSoon = useCallback(() => {
     window.clearTimeout(backgroundRefreshTimer.current);
     backgroundRefreshTimer.current = window.setTimeout(() => {
-      if (pendingTaskWrites.current === 0) void loadAllWeddingData();
-    }, 1200);
+      if (pendingWrites.current === 0) void loadAllWeddingData();
+      else refreshSoonRef.current();
+    }, 400);
   }, [loadAllWeddingData]);
+  refreshSoonRef.current = refreshSoon;
 
-  const setTaskStatus = useCallback<TaskActions['setTaskStatus']>(
-    async (taskId, status) => {
-      const previous = tasksRef.current.find((t) => t.id === taskId);
-      const previousSummary = summaryRef.current;
-      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
-      setSummary((prev) => (prev ? applyTaskStatusToSummary(prev, taskId, status) : prev));
-      taskWriteVersion.current += 1;
-      pendingTaskWrites.current += 1;
-      try {
-        const res = await apiRequest<{ task: TaskItem }>(`/api/tasks/${taskId}`, {
-          method: 'PUT',
-          body: JSON.stringify({ status }),
-        });
-        setTasks((prev) => prev.map((t) => (t.id === taskId ? res.task : t)));
-        return true;
-      } catch (err) {
-        if (previous) setTasks((prev) => prev.map((t) => (t.id === taskId ? previous : t)));
-        if (previousSummary) setSummary(previousSummary);
-        showToast(err instanceof Error ? err.message : 'Gagal memperbarui tugas', 'error');
-        return false;
-      } finally {
-        pendingTaskWrites.current -= 1;
-        scheduleBackgroundRefresh();
-      }
-    },
-    [scheduleBackgroundRefresh, showToast],
-  );
+  // Modules call onRefresh() after a write; with the optimistic layer below
+  // the UI is already up to date, so the full reload no longer blocks them.
+  const refreshInBackground = useCallback(async () => {
+    refreshSoon();
+  }, [refreshSoon]);
 
-  const taskActions = useMemo<TaskActions>(() => ({ setTaskStatus }), [setTaskStatus]);
+  // Optimistic layer: every write made through apiRequest is mirrored in local
+  // state at once (PUT/DELETE before the server answers, POST as soon as it
+  // answers) and undone if the request fails.
+  useEffect(() => {
+    const collections: Record<string, Dispatch<SetStateAction<Entity[]>>> = {
+      tasks: setTasks as unknown as Dispatch<SetStateAction<Entity[]>>,
+      milestones: setMilestones as unknown as Dispatch<SetStateAction<Entity[]>>,
+      budgets: setBudgets as unknown as Dispatch<SetStateAction<Entity[]>>,
+      expenses: setExpenses as unknown as Dispatch<SetStateAction<Entity[]>>,
+      inspirations: setInspirations as unknown as Dispatch<SetStateAction<Entity[]>>,
+      vendors: setVendors as unknown as Dispatch<SetStateAction<Entity[]>>,
+      comparisons: setComparisons as unknown as Dispatch<SetStateAction<Entity[]>>,
+      guests: setGuests as unknown as Dispatch<SetStateAction<Entity[]>>,
+      items: setItems as unknown as Dispatch<SetStateAction<Entity[]>>,
+      documents: setDocuments as unknown as Dispatch<SetStateAction<Entity[]>>,
+      events: setEvents as unknown as Dispatch<SetStateAction<Entity[]>>,
+    };
+
+    setMutationListener({
+      before(event) {
+        if (event.path.startsWith('/api/uploads')) return;
+        writeVersion.current += 1;
+        pendingWrites.current += 1;
+        const route = parseRoute(event);
+        const undos: (() => void)[] = [() => (pendingWrites.current -= 1)];
+        const body = isPlainObject(event.body) ? event.body : undefined;
+
+        if (route.kind === 'wedding' && event.method === 'PUT' && body) {
+          let prev: Wedding | null = null;
+          setWedding((w) => {
+            prev = w;
+            return w ? ({ ...w, ...body } as Wedding) : w;
+          });
+          undos.push(() => prev && setWedding(prev));
+        }
+
+        const setList = route.kind === 'entity' ? collections[route.collection] : undefined;
+        if (setList && route.kind === 'entity' && route.id && !route.sub) {
+          const { id } = route;
+          let previous: Entity | undefined;
+          let index = -1;
+          if (event.method === 'PUT' || event.method === 'PATCH') {
+            if (body) {
+              setList((list) => {
+                index = list.findIndex((e) => e.id === id);
+                if (index < 0) return list;
+                previous = list[index];
+                return list.map((e) => (e.id === id ? { ...e, ...body } : e));
+              });
+              if (route.collection === 'tasks' && typeof body.status === 'string') {
+                let prevSummary: DashboardSummary | null = null;
+                setSummary((sum) => {
+                  prevSummary = sum;
+                  return sum ? applyTaskStatusToSummary(sum, id, body.status as TaskItem['status']) : sum;
+                });
+                undos.push(() => prevSummary && setSummary(prevSummary));
+              }
+            }
+          } else if (event.method === 'DELETE') {
+            setList((list) => {
+              index = list.findIndex((e) => e.id === id);
+              if (index < 0) return list;
+              previous = list[index];
+              return list.filter((e) => e.id !== id);
+            });
+          }
+          undos.push(() => {
+            const restored = previous;
+            if (!restored) return;
+            setList((list) => {
+              if (event.method === 'DELETE') {
+                if (list.some((e) => e.id === restored.id)) return list;
+                const next = [...list];
+                next.splice(Math.min(Math.max(index, 0), next.length), 0, restored);
+                return next;
+              }
+              return list.map((e) => (e.id === restored.id ? restored : e));
+            });
+          });
+        }
+
+        return () => {
+          for (const undo of undos) undo();
+          refreshSoonRef.current();
+        };
+      },
+      after(event, response) {
+        if (event.path.startsWith('/api/uploads')) return;
+        pendingWrites.current -= 1;
+        const route = parseRoute(event);
+        const entity = findEntity(response);
+
+        if (route.kind === 'wedding' && isPlainObject(response) && isPlainObject(response.wedding)) {
+          setWedding(response.wedding as unknown as Wedding);
+        }
+        const setList = route.kind === 'entity' ? collections[route.collection] : undefined;
+        if (setList && entity && event.method !== 'DELETE') {
+          setList((list) =>
+            list.some((e) => e.id === entity.id)
+              ? list.map((e) => (e.id === entity.id ? entity : e))
+              : [entity, ...list],
+          );
+        }
+        refreshSoonRef.current();
+      },
+    });
+    return () => setMutationListener(null);
+  }, []);
 
   function handleToggleTaskQuick(taskId: string, currentStatus: string) {
-    void setTaskStatus(taskId, currentStatus === 'Selesai' ? 'Belum dimulai' : 'Selesai');
+    apiRequest(`/api/tasks/${taskId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ status: currentStatus === 'Selesai' ? 'Belum dimulai' : 'Selesai' }),
+    }).catch((err: unknown) => {
+      showToast(err instanceof Error ? err.message : 'Gagal memperbarui tugas', 'error');
+    });
   }
 
   function handleQuickAction(action: 'task' | 'expense' | 'inspiration' | 'vendor' | 'compare' | 'guest') {
@@ -304,7 +393,6 @@ function PlannerWorkspace() {
   };
 
   return (
-    <TaskActionsProvider value={taskActions}>
     <AppShell
       activeTab={activeTab}
       onSelectTab={setActiveTab}
@@ -344,7 +432,7 @@ function PlannerWorkspace() {
           items={items}
           documents={documents}
           events={events}
-          onRefresh={loadAllWeddingData}
+          onRefresh={refreshInBackground}
           onOpenInspirationTab={() => setActiveTab('inspiration')}
           onOpenVendorTab={() => {
             setVendorMode('directory');
@@ -354,7 +442,7 @@ function PlannerWorkspace() {
       )}
 
       {activeTab === 'inspiration' && (
-        <InspirationPage inspirations={inspirations} vendors={vendors} onRefresh={loadAllWeddingData} />
+        <InspirationPage inspirations={inspirations} vendors={vendors} onRefresh={refreshInBackground} />
       )}
 
       {activeTab === 'vendors' && (
@@ -365,7 +453,7 @@ function PlannerWorkspace() {
           comparisons={comparisons}
           inspirations={inspirations}
           wedding={wedding}
-          onRefresh={loadAllWeddingData}
+          onRefresh={refreshInBackground}
         />
       )}
 
@@ -380,12 +468,11 @@ function PlannerWorkspace() {
             void loadAllWeddingData();
           }}
           onUserUpdated={setUser}
-          onRefresh={loadAllWeddingData}
+          onRefresh={refreshInBackground}
           onOpenSetupWizard={() => setWedding({ ...wedding, onboardingCompleted: false })}
         />
       )}
     </AppShell>
-    </TaskActionsProvider>
   );
 }
 
@@ -433,4 +520,36 @@ function applyTaskStatusToSummary(
       overdueList: withoutDone(t.overdueList),
     },
   };
+}
+
+interface Entity {
+  id: string;
+  [key: string]: unknown;
+}
+
+type ApiRoute =
+  | { kind: 'entity'; collection: string; id?: string; sub?: string }
+  | { kind: 'wedding' }
+  | { kind: 'other' };
+
+function parseRoute(event: MutationEvent): ApiRoute {
+  const [, api, collection, id, sub] = event.path.split('?')[0].split('/');
+  if (api !== 'api' || !collection) return { kind: 'other' };
+  if (collection === 'wedding') return id ? { kind: 'other' } : { kind: 'wedding' };
+  // Bulk endpoints such as /api/tasks/apply-template are not entity ids.
+  if (id && /^(apply-template|reschedule-engagement|import-csv)$/.test(id)) return { kind: 'other' };
+  return { kind: 'entity', collection, id: id ? decodeURIComponent(id) : undefined, sub };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Write responses look like { guest: {...} }: return that entity. */
+function findEntity(response: unknown): Entity | undefined {
+  if (!isPlainObject(response)) return undefined;
+  for (const value of Object.values(response)) {
+    if (isPlainObject(value) && typeof value.id === 'string') return value as Entity;
+  }
+  return undefined;
 }

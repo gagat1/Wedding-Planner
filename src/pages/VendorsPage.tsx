@@ -387,20 +387,19 @@ export function VendorsPage({
     }
   }
 
-  async function handleDelete() {
+  function handleDelete() {
     if (!deleteTarget) return;
-    setSaving(true);
-    try {
-      await apiRequest(`/api/vendors/${deleteTarget.id}`, { method: 'DELETE' });
-      setDeleteTarget(null);
-      setDetailVendor(null);
-      showToast('Vendor dihapus');
-      await onRefresh();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal menghapus vendor', 'error');
-    } finally {
-      setSaving(false);
-    }
+    const target = deleteTarget;
+    // Close right away: the item disappears optimistically and is put back
+    // (with an error toast) if the delete fails.
+    setDeleteTarget(null);
+    setDetailVendor(null);
+    showToast('Vendor dihapus');
+    apiRequest(`/api/vendors/${target.id}`, { method: 'DELETE' })
+      .then(() => onRefresh())
+      .catch((err: unknown) => {
+        showToast(err instanceof Error ? err.message : 'Gagal menghapus vendor', 'error');
+      });
   }
 
   const coupleLabel = `${wedding.brideName} & ${wedding.groomName}`;

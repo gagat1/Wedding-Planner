@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../lib/api.ts';
-import { nextToggleStatus, useTaskActions } from '../../lib/taskActions.tsx';
 import {
   formatDateID,
   formatTaskDeadline,
@@ -70,7 +69,6 @@ export function ChecklistModule({
   engagementDate,
 }: ChecklistModuleProps) {
   const { showToast } = useToast();
-  const { setTaskStatus } = useTaskActions();
   const [eventFilter, setEventFilter] = useState<'all' | EventScope>(lockedEventType || 'all');
   const [groupBy, setGroupBy] = useState<'month' | 'category' | 'calendar'>('month');
   const [filterCategory, setFilterCategory] = useState<string>('All');
@@ -287,8 +285,15 @@ export function ChecklistModule({
   }
 
   function handleToggleComplete(task: TaskItem) {
-    // Updates instantly; saving and rollback-on-error happen in the background.
-    void setTaskStatus(task.id, nextToggleStatus(task));
+    // The optimistic layer updates the checkbox instantly; the save and the
+    // rollback-on-error happen in the background.
+    const nextStatus: TaskStatus = task.status === 'Selesai' ? 'Belum dimulai' : 'Selesai';
+    apiRequest(`/api/tasks/${task.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ status: nextStatus }),
+    }).catch((err: unknown) => {
+      showToast(err instanceof Error ? err.message : 'Gagal memperbarui status', 'error');
+    });
   }
 
   async function handleAutoRescheduleEngagement() {
@@ -333,19 +338,18 @@ export function ChecklistModule({
     }
   }
 
-  async function handleDelete() {
+  function handleDelete() {
     if (!deleteTarget) return;
-    setSaving(true);
-    try {
-      await apiRequest(`/api/tasks/${deleteTarget.id}`, { method: 'DELETE' });
-      showToast('Tugas dihapus');
-      setDeleteTarget(null);
-      await onRefresh();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal menghapus tugas', 'error');
-    } finally {
-      setSaving(false);
-    }
+    const target = deleteTarget;
+    // Close right away: the item disappears optimistically and is put back
+    // (with an error toast) if the delete fails.
+    showToast('Tugas dihapus');
+    setDeleteTarget(null);
+    apiRequest(`/api/tasks/${target.id}`, { method: 'DELETE' })
+      .then(() => onRefresh())
+      .catch((err: unknown) => {
+        showToast(err instanceof Error ? err.message : 'Gagal menghapus tugas', 'error');
+      });
   }
 
   function renderTaskRow(task: TaskItem) {

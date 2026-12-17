@@ -32,7 +32,63 @@ function refreshAuthToken(): Promise<boolean> {
   return refreshInFlight;
 }
 
-export async function apiRequest<T>(path: string, options: RequestInit = {}, retryOnAuthError = true): Promise<T> {
+export interface MutationEvent {
+  method: string;
+  path: string;
+  body: unknown;
+}
+
+/**
+ * Lets the app mirror writes in its local state: `before` runs as the request
+ * is sent (for an optimistic update) and may return an undo function, which
+ * runs if the request fails; `after` receives the server's response.
+ */
+export interface MutationListener {
+  before?: (event: MutationEvent) => (() => void) | void;
+  after?: (event: MutationEvent, response: unknown) => void;
+}
+
+let mutationListener: MutationListener | null = null;
+
+export function setMutationListener(listener: MutationListener | null): void {
+  mutationListener = listener;
+}
+
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method || 'GET').toUpperCase();
+  const isMutation = MUTATING_METHODS.has(method) && !path.startsWith('/api/auth/');
+  let event: MutationEvent | null = null;
+  let undo: (() => void) | void = undefined;
+  if (isMutation && mutationListener) {
+    let body: unknown = undefined;
+    if (typeof options.body === 'string') {
+      try {
+        body = JSON.parse(options.body);
+      } catch {
+        body = undefined;
+      }
+    }
+    event = { method, path, body };
+    try {
+      undo = mutationListener.before?.(event);
+    } catch (err) {
+      console.error('Optimistic update failed:', err);
+    }
+  }
+
+  try {
+    const data = await sendRequest<T>(path, options, true);
+    if (event) mutationListener?.after?.(event, data);
+    return data;
+  } catch (err) {
+    if (undo) undo();
+    throw err;
+  }
+}
+
+async function sendRequest<T>(path: string, options: RequestInit, retryOnAuthError: boolean): Promise<T> {
   const headers = new Headers(options.headers);
   if (memoryToken) {
     headers.set('Authorization', `Bearer ${memoryToken}`);
@@ -43,7 +99,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}, ret
 
   const res = await fetch(path, { ...options, headers });
   if (res.status === 401 && retryOnAuthError && !path.startsWith('/api/auth/') && (await refreshAuthToken())) {
-    return apiRequest<T>(path, options, false);
+    return sendRequest<T>(path, options, false);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
