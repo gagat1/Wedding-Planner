@@ -2258,10 +2258,19 @@ export async function createApiApp(): Promise<express.Express> {
       res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
     });
 
-    app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-      console.error('Unhandled API error:', err);
+    app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number' ? (err as { status: number }).status : 500;
+      const detail = err instanceof Error ? err.message : String(err);
+      console.error(`Unhandled API error on ${req.method} ${req.originalUrl}:`, err);
       if (!res.headersSent) {
-        res.status(500).json({ error: 'Terjadi kesalahan pada server.' });
+        // The detail lets the client toast name the actual cause, so a failure
+        // on Vercel can be diagnosed without digging through function logs.
+        res.status(status >= 400 && status < 600 ? status : 500).json({
+          error: 'Terjadi kesalahan pada server.',
+          detail,
+          path: `${req.method} ${req.path}`,
+        });
       }
     });
 

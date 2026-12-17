@@ -47,7 +47,9 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}, ret
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error((data as { error?: string }).error || `Request gagal (${res.status})`);
+    const { error, detail, path: failedPath } = data as { error?: string; detail?: string; path?: string };
+    const base = error || `Request gagal (${res.status})`;
+    throw new Error(detail ? `${base} [${failedPath ?? path}: ${detail}]` : base);
   }
   return data as T;
 }
