@@ -2,6 +2,13 @@ import { Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { apiRequest } from '../../lib/api.ts';
 import type { EventScope, Guest, GuestSide, InvitationStatus, RsvpStatus } from '../../types/wedding.ts';
+import {
+  GUEST_CATEGORY_LABEL,
+  GUEST_SIDE_LABEL,
+  INVITATION_STATUS_LABEL,
+  RSVP_STATUS_LABEL,
+  labelOf,
+} from '../../lib/labels.ts';
 import { BottomSheet } from '../ui/BottomSheet.tsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 import { useToast } from '../ui/Toast.tsx';
@@ -11,6 +18,26 @@ interface GuestsModuleProps {
   lockedEventType?: EventScope;
   onRefresh: () => Promise<void>;
 }
+
+const RSVP_CYCLE: RsvpStatus[] = ['Pending', 'Attending', 'Not Attending'];
+const INVITATION_CYCLE: InvitationStatus[] = ['Not Sent', 'Sent', 'Delivered'];
+
+function nextOf<T>(cycle: T[], current: T): T {
+  const idx = cycle.indexOf(current);
+  return cycle[(idx + 1) % cycle.length];
+}
+
+const RSVP_CHIP_CLASS: Record<RsvpStatus, string> = {
+  Pending: 'bg-[#F8F6F1] text-[#89847D] border-[#393737]/10',
+  Attending: 'bg-[#5C6D57]/12 text-[#5C6D57] border-[#5C6D57]/25',
+  'Not Attending': 'bg-[#8F4A42]/10 text-[#8F4A42] border-[#8F4A42]/20',
+};
+
+const INVITATION_CHIP_CLASS: Record<InvitationStatus, string> = {
+  'Not Sent': 'bg-[#F8F6F1] text-[#89847D] border-[#393737]/10',
+  Sent: 'bg-[#C9A96E]/15 text-[#8A6D3B] border-[#C9A96E]/30',
+  Delivered: 'bg-[#5C6D57]/12 text-[#5C6D57] border-[#5C6D57]/25',
+};
 
 export function GuestsModule({ guests, lockedEventType, onRefresh }: GuestsModuleProps) {
   const { showToast } = useToast();
@@ -152,6 +179,19 @@ export function GuestsModule({ guests, lockedEventType, onRefresh }: GuestsModul
     }
   }
 
+  // Ketuk chip untuk langsung mengganti status; tersimpan secara optimistis.
+  function cycleStatus(guest: Guest, field: 'rsvpStatus' | 'invitationStatus') {
+    const value =
+      field === 'rsvpStatus'
+        ? nextOf(RSVP_CYCLE, guest.rsvpStatus)
+        : nextOf(INVITATION_CYCLE, guest.invitationStatus);
+    apiRequest(`/api/guests/${guest.id}`, { method: 'PUT', body: JSON.stringify({ [field]: value }) })
+      .then(() => onRefresh())
+      .catch((err: unknown) => {
+        showToast(err instanceof Error ? err.message : 'Gagal memperbarui status tamu', 'error');
+      });
+  }
+
   function handleDelete() {
     if (!deleteTarget) return;
     const target = deleteTarget;
@@ -210,8 +250,8 @@ export function GuestsModule({ guests, lockedEventType, onRefresh }: GuestsModul
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[200px]">
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
           <Search className="w-4 h-4 text-[#89847D] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="search"
@@ -221,15 +261,18 @@ export function GuestsModule({ guests, lockedEventType, onRefresh }: GuestsModul
             className="w-full min-h-[44px] pl-10 pr-4 rounded-full bg-[#FFFFFF] border border-[#393737]/12 text-sm"
           />
         </div>
-        <label className="min-h-[42px] px-4 rounded-full bg-[#FFFFFF] border border-[#393737]/12 text-xs font-medium flex items-center gap-1.5 cursor-pointer">
-          <Upload className="w-3.5 h-3.5" />
-          <span>Impor CSV</span>
+        <label
+          title="Impor CSV"
+          className="min-h-[44px] min-w-[44px] px-3 sm:px-4 rounded-full bg-[#FFFFFF] border border-[#393737]/12 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+        >
+          <Upload className="w-4 h-4" />
+          <span className="hidden sm:inline">Impor CSV</span>
           <input type="file" accept=".csv,text/csv" className="hidden" onChange={handleCsvImport} />
         </label>
         <button
           type="button"
           onClick={openCreate}
-          className="min-h-[42px] px-4 rounded-full bg-[var(--accent-primary)] text-white text-xs font-semibold flex items-center gap-1.5"
+          className="min-h-[44px] px-4 rounded-full bg-[var(--accent-primary)] text-white text-xs font-semibold flex items-center gap-1.5 shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Tamu</span>
@@ -246,7 +289,7 @@ export function GuestsModule({ guests, lockedEventType, onRefresh }: GuestsModul
               sideFilter === side ? 'bg-[#393737] text-white' : 'bg-[#FFFFFF] border border-[#393737]/10 text-[#89847D]'
             }`}
           >
-            {side === 'All' ? 'Semua Pihak' : side}
+            {side === 'All' ? 'Semua Pihak' : GUEST_SIDE_LABEL[side]}
           </button>
         ))}
       </div>
@@ -265,15 +308,27 @@ export function GuestsModule({ guests, lockedEventType, onRefresh }: GuestsModul
                       {g.eventType === 'engagement' ? 'Lamaran' : 'Pernikahan'} ·{' '}
                     </span>
                   )}
-                  Pihak {g.side} · {g.category} · {g.attendeesCount} tamu
+                  {labelOf(GUEST_SIDE_LABEL, g.side)} · {labelOf(GUEST_CATEGORY_LABEL, g.category)} · {g.attendeesCount} org
                   {g.tableNumber && ` · Meja ${g.tableNumber}`}
                 </p>
-                <p className="text-xs mt-1">
-                  <span className={g.rsvpStatus === 'Attending' ? 'text-[#5C6D57] font-medium' : 'text-[#89847D]'}>
-                    RSVP: {g.rsvpStatus}
-                  </span>
-                  <span className="text-[#89847D]"> · Undangan: {g.invitationStatus}</span>
-                </p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                  <button
+                    type="button"
+                    onClick={() => cycleStatus(g, 'invitationStatus')}
+                    title="Ketuk untuk ganti status undangan"
+                    className={`min-h-[30px] px-2.5 rounded-full border text-[11px] font-medium ${INVITATION_CHIP_CLASS[g.invitationStatus]}`}
+                  >
+                    Undangan: {labelOf(INVITATION_STATUS_LABEL, g.invitationStatus)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => cycleStatus(g, 'rsvpStatus')}
+                    title="Ketuk untuk ganti status RSVP"
+                    className={`min-h-[30px] px-2.5 rounded-full border text-[11px] font-medium ${RSVP_CHIP_CLASS[g.rsvpStatus]}`}
+                  >
+                    RSVP: {labelOf(RSVP_STATUS_LABEL, g.rsvpStatus)}
+                  </button>
+                </div>
               </div>
               <div className="flex items-center shrink-0 -mr-2">
                 <button
@@ -353,9 +408,9 @@ export function GuestsModule({ guests, lockedEventType, onRefresh }: GuestsModul
               onChange={(e) => setForm({ ...form, side: e.target.value as GuestSide })}
               className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#F8F6F1] border border-[#393737]/12 text-sm"
             >
-              <option value="Bride">Bride</option>
-              <option value="Groom">Groom</option>
-              <option value="Both">Both</option>
+              <option value="Bride">Mempelai Wanita</option>
+              <option value="Groom">Mempelai Pria</option>
+              <option value="Both">Bersama</option>
             </select>
           </div>
           <div>
@@ -365,12 +420,12 @@ export function GuestsModule({ guests, lockedEventType, onRefresh }: GuestsModul
               onChange={(e) => setForm({ ...form, category: e.target.value as Guest['category'] })}
               className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#F8F6F1] border border-[#393737]/12 text-sm"
             >
-              <option value="Family">Family</option>
-              <option value="Close Friend">Close Friend</option>
-              <option value="Colleague">Colleague</option>
+              <option value="Family">Keluarga</option>
+              <option value="Close Friend">Sahabat</option>
+              <option value="Colleague">Rekan Kerja</option>
               <option value="VIP">VIP</option>
-              <option value="Neighbor">Neighbor</option>
-              <option value="Other">Other</option>
+              <option value="Neighbor">Tetangga</option>
+              <option value="Other">Lainnya</option>
             </select>
           </div>
           <div>
@@ -399,9 +454,9 @@ export function GuestsModule({ guests, lockedEventType, onRefresh }: GuestsModul
               onChange={(e) => setForm({ ...form, invitationStatus: e.target.value as InvitationStatus })}
               className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#F8F6F1] border border-[#393737]/12 text-sm"
             >
-              <option value="Not Sent">Not Sent</option>
-              <option value="Sent">Sent</option>
-              <option value="Delivered">Delivered</option>
+              <option value="Not Sent">Belum Dikirim</option>
+              <option value="Sent">Terkirim</option>
+              <option value="Delivered">Diterima</option>
             </select>
           </div>
           <div>
@@ -411,9 +466,9 @@ export function GuestsModule({ guests, lockedEventType, onRefresh }: GuestsModul
               onChange={(e) => setForm({ ...form, rsvpStatus: e.target.value as RsvpStatus })}
               className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#F8F6F1] border border-[#393737]/12 text-sm"
             >
-              <option value="Pending">Pending</option>
-              <option value="Attending">Attending</option>
-              <option value="Not Attending">Not Attending</option>
+              <option value="Pending">Menunggu</option>
+              <option value="Attending">Hadir</option>
+              <option value="Not Attending">Tidak Hadir</option>
             </select>
           </div>
           <div>

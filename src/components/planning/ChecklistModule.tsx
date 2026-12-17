@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Circle,
   Filter,
-  Pencil,
   Plus,
   Sparkles,
   Trash2,
@@ -372,70 +371,46 @@ export function ChecklistModule({
           )}
         </button>
 
-        <div className="flex-1 min-w-0">
+        <button
+          type="button"
+          onClick={() => openEdit(task)}
+          aria-label={`Buka detail ${task.title}`}
+          className="flex-1 min-w-0 text-left"
+        >
           <p className={`text-sm font-medium ${isDone ? 'line-through text-[#89847D]' : 'text-[#393737]'}`}>
             {task.title}
           </p>
-          {task.description && (
-            <p className="text-xs text-[#89847D] mt-0.5 line-clamp-2">{task.description}</p>
-          )}
-          <div className="mt-1.5 flex items-center gap-2 text-xs text-[#89847D] flex-wrap">
+          <p className="mt-0.5 text-xs text-[#89847D] truncate">
+            <span className={overdue ? 'text-[#8F4A42] font-medium' : task.isDateTbd ? 'italic' : ''}>
+              {overdue ? `Terlambat · ${formatTaskDeadline(task)}` : formatTaskDeadline(task)}
+            </span>
+            {task.assignedPerson && <span> · {task.assignedPerson}</span>}
             {!lockedEventType && (
-              <>
-                <span className="font-medium text-[#5C6D57]">
-                  {task.eventType === 'engagement' ? 'Lamaran' : 'Pernikahan'}
+              <span className="text-[#5C6D57]"> · {task.eventType === 'engagement' ? 'Lamaran' : 'Pernikahan'}</span>
+            )}
+            {groupBy !== 'category' && <span> · {task.category}</span>}
+          </p>
+          {(task.priority === 'Tinggi' || (effStatus === 'Sedang dikerjakan' && !isDone) || task.reminderEnabled) && (
+            <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+              {task.priority === 'Tinggi' && !isDone && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#FDF4F2] text-[#8F4A42] text-[10px] font-medium">
+                  Prioritas tinggi
                 </span>
-                <span aria-hidden="true">·</span>
-              </>
-            )}
-            <span>{task.category}</span>
-            <span aria-hidden="true">·</span>
-            <span className={overdue ? 'text-[#8F4A42] font-medium' : task.isDateTbd ? 'text-[#89847D] italic' : ''}>
-              {formatTaskDeadline(task)}
-              {overdue && ' (Terlambat)'}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className={task.priority === 'Tinggi' ? 'text-[#393737] font-medium' : ''}>
-              Prioritas {task.priority}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>{task.assignedPerson}</span>
-            {effStatus === 'Sedang dikerjakan' && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-[#5C6D57] font-medium">Sedang dikerjakan</span>
-              </>
-            )}
-            {task.reminderEnabled && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1 text-[#5C6D57]">
+              )}
+              {effStatus === 'Sedang dikerjakan' && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#EEF1EC] text-[#5C6D57] text-[10px] font-medium">
+                  Sedang dikerjakan
+                </span>
+              )}
+              {task.reminderEnabled && (
+                <span className="inline-flex items-center gap-1 text-[10px] text-[#5C6D57]">
                   <Bell className="w-3 h-3" />
-                  {task.reminderDate ? formatDateID(task.reminderDate) : 'Pengingat aktif'}
+                  {task.reminderDate ? formatDateID(task.reminderDate) : 'Pengingat'}
                 </span>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center shrink-0 -mr-2">
-          <button
-            type="button"
-            onClick={() => openEdit(task)}
-            aria-label="Edit tugas"
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#89847D] hover:text-[#393737]"
-          >
-            <Pencil className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeleteTarget(task)}
-            aria-label="Hapus tugas"
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#89847D] hover:text-[#8F4A42]"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
+              )}
+            </div>
+          )}
+        </button>
       </div>
     );
   }
@@ -792,7 +767,20 @@ export function ChecklistModule({
         onClose={() => setFormOpen(false)}
         title={editingTask ? 'Edit Tugas' : 'Tambah Tugas Baru'}
         footer={
-          <div className="flex justify-end gap-3">
+          <div className="flex items-center justify-end gap-3">
+            {editingTask && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFormOpen(false);
+                  setDeleteTarget(editingTask);
+                }}
+                className="mr-auto min-h-[44px] px-3 rounded-full text-sm font-medium text-[#8F4A42] flex items-center gap-1.5 hover:bg-[#FDF4F2]"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Hapus</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setFormOpen(false)}

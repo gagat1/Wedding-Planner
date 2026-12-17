@@ -24,6 +24,7 @@ import {
   isSafeHttpUrl,
   todayJakartaISO,
 } from '../lib/formatters.ts';
+import { VENDOR_STATUS_LABEL, labelOf } from '../lib/labels.ts';
 import type {
   EventScope,
   Inspiration,
@@ -420,7 +421,7 @@ export function VendorsPage({
         {(
           [
             { id: 'all', label: `Semua Vendor (${vendors.length})`, icon: Briefcase },
-            { id: 'shortlisted', label: `Shortlisted (${shortlistedCount})`, icon: Star },
+            { id: 'shortlisted', label: `Kandidat (${shortlistedCount})`, icon: Star },
             { id: 'compare', label: `Perbandingan (${comparisons.length})`, icon: Scale },
             { id: 'booked', label: `Booked (${bookedCount})`, icon: CheckCircle2 },
             { id: 'payments', label: 'Pembayaran', icon: CreditCard },
@@ -537,7 +538,7 @@ export function VendorsPage({
                       <button type="button" onClick={() => setDetailVendor(v)} className="text-left min-w-0">
                         <p className="font-semibold text-[#393737]">{v.name}</p>
                         <p className="text-[#89847D]">
-                          {v.category} · {formatAssocLabel(v.eventAssociation)} · {v.status}
+                          {v.category} · {formatAssocLabel(v.eventAssociation)} · {labelOf(VENDOR_STATUS_LABEL, v.status)}
                         </p>
                       </button>
                       <div className="flex items-center gap-3 tabular-nums">
@@ -641,7 +642,7 @@ export function VendorsPage({
                         <span className="mx-1">·</span>
                         <span>{vendor.category}</span>
                         <span className="mx-1">·</span>
-                        <span className="font-medium text-[#5C6D57]">{vendor.status}</span>
+                        <span className="font-medium text-[#5C6D57]">{labelOf(VENDOR_STATUS_LABEL, vendor.status)}</span>
                       </p>
                       <h3 className="font-editorial text-xl text-[#393737] mt-0.5 line-clamp-1">{vendor.name}</h3>
                       {vendor.contactPerson && (
@@ -747,7 +748,7 @@ export function VendorsPage({
                       <span className="mx-1.5">·</span>
                       <span>{detailVendor.category}</span>
                       <span className="mx-1.5">·</span>
-                      <span className="font-semibold text-[#393737]">{detailVendor.status}</span>
+                      <span className="font-semibold text-[#393737]">{labelOf(VENDOR_STATUS_LABEL, detailVendor.status)}</span>
                     </p>
                     <h2 className="font-editorial text-3xl text-[#393737] mt-1">{detailVendor.name}</h2>
                     {detailVendor.address && <p className="text-xs text-[#89847D] mt-1">{detailVendor.address}</p>}
@@ -960,7 +961,7 @@ export function VendorsPage({
                 <option value="All">Semua Status</option>
                 {VENDOR_STATUSES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {VENDOR_STATUS_LABEL[s]}
                   </option>
                 ))}
               </select>
@@ -1040,7 +1041,7 @@ export function VendorsPage({
             >
               {VENDOR_STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  {s}
+                  {VENDOR_STATUS_LABEL[s]}
                 </option>
               ))}
             </select>

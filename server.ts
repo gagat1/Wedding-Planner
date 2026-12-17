@@ -1942,7 +1942,7 @@ export async function createApiApp(): Promise<express.Express> {
       req.wedding!.id,
       'guest',
       guest.name,
-      `Tamu ${eventType === 'engagement' ? 'Lamaran' : 'Pernikahan'} (${guest.rsvpStatus})`,
+      `Tamu ${eventType === 'engagement' ? 'Lamaran' : 'Pernikahan'} (${({ Pending: 'Menunggu', Attending: 'Hadir', 'Not Attending': 'Tidak Hadir' } as Record<string, string>)[guest.rsvpStatus] ?? guest.rsvpStatus})`,
       eventType,
     );
     saveDatabase(db);

@@ -1,9 +1,8 @@
 import {
-  AlertTriangle,
   ArrowRight,
   Briefcase,
   CalendarHeart,
-  CheckCircle2,
+  Circle,
   Clock,
   Image as ImageIcon,
   Plus,
@@ -64,44 +63,11 @@ export function HomePage({
     recentActivities,
   } = summary;
 
+  const nearDeadlineIds = new Set((tasks.nearDeadline || []).map((t) => t.id));
+
   const combinedBudgetCap =
     (budget.estimatedEngagementBudget || 0) + (budget.estimatedTotalBudget || 0) || budget.totalPlanned || 0;
   const utilClamped = Math.min(100, Math.max(0, budget.utilizationPercent));
-
-  const journeyStages = [
-    {
-      label: 'Persiapan Lamaran',
-      meta: `${tasks.engagementProgressPercent}% selesai`,
-      active: tasks.engagementProgressPercent < 100,
-      done: tasks.engagementTotal > 0 && tasks.engagementProgressPercent === 100,
-      target: 'engagement' as const,
-    },
-    {
-      label: 'Hari Lamaran',
-      meta: wedding.engagementDate
-        ? formatDateID(wedding.engagementDate)
-        : wedding.engagementTargetMonth || 'Januari 2027',
-      active: false,
-      done: wedding.engagementStatus === 'Selesai',
-      target: 'engagement' as const,
-    },
-    {
-      label: 'Persiapan Pernikahan',
-      meta: `${tasks.weddingProgressPercent}% selesai`,
-      active: tasks.weddingProgressPercent > 0 && tasks.weddingProgressPercent < 100,
-      done: tasks.weddingTotal > 0 && tasks.weddingProgressPercent === 100,
-      target: 'wedding' as const,
-    },
-    {
-      label: 'Hari Pernikahan',
-      meta: wedding.weddingDate
-        ? formatDateID(wedding.weddingDate)
-        : wedding.weddingTargetMonth || 'Mei 2027',
-      active: false,
-      done: wedding.weddingStatus === 'Selesai',
-      target: 'wedding' as const,
-    },
-  ];
 
   return (
     <div className="space-y-6">
@@ -109,7 +75,7 @@ export function HomePage({
       <section className="space-y-3">
         <div className="bg-[#FFFFFF] rounded-2xl p-5 border border-[#393737]/8 shadow-[0_4px_20px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs text-[#89847D]">Our Journey</p>
+            <p className="text-xs text-[#89847D]">Perjalanan Kita</p>
             <h2 className="font-editorial text-2xl sm:text-3xl text-[#393737] mt-0.5">
               {wedding.brideName} &amp; {wedding.groomName}
             </h2>
@@ -167,10 +133,9 @@ export function HomePage({
               </div>
             )}
             <p className="text-xs text-[#89847D] mt-1.5 truncate">
-              {wedding.engagementDate
-                ? formatDateID(wedding.engagementDate)
-                : `Progres ${tasks.engagementProgressPercent}% (${tasks.engagementCompleted}/${tasks.engagementTotal} tugas)`}
-              {wedding.engagementVenue ? ` · ${wedding.engagementVenue}` : ''}
+              {[wedding.engagementDate ? formatDateID(wedding.engagementDate) : '', wedding.engagementVenue]
+                .filter(Boolean)
+                .join(' · ') || 'Atur tanggal & lokasi di Rencana Lamaran'}
             </p>
           </button>
 
@@ -201,38 +166,16 @@ export function HomePage({
               </div>
             )}
             <p className="text-xs text-[#89847D] mt-1.5 truncate">
-              {wedding.weddingDate
-                ? formatDateID(wedding.weddingDate)
-                : `Progres ${tasks.weddingProgressPercent}% (${tasks.weddingCompleted}/${tasks.weddingTotal} tugas)`}
-              {wedding.receptionLocation || wedding.akadLocation
-                ? ` · ${wedding.receptionLocation || wedding.akadLocation}`
-                : ''}
+              {[
+                wedding.weddingDate ? formatDateID(wedding.weddingDate) : '',
+                wedding.receptionLocation || wedding.akadLocation,
+              ]
+                .filter(Boolean)
+                .join(' · ') || 'Atur tanggal & lokasi di Rencana Pernikahan'}
             </p>
           </button>
         </div>
 
-        {/* 4-Stage Journey Progress Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {journeyStages.map((stage, idx) => (
-            <button
-              key={stage.label}
-              type="button"
-              onClick={() => onNavigatePlanning(stage.target)}
-              className="bg-[#FFFFFF] rounded-2xl p-3.5 border border-[#393737]/8 text-left hover:bg-[#EAE3D8]/20 transition-colors"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-[#89847D] tabular-nums">Tahap {idx + 1}</span>
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    stage.done ? 'bg-[#5C6D57]' : stage.active ? 'bg-[#B5945B]' : 'bg-[#EAE3D8]'
-                  }`}
-                />
-              </div>
-              <p className="text-xs font-semibold text-[#393737] mt-1 truncate">{stage.label}</p>
-              <p className="text-[11px] text-[#5C6D57] mt-0.5 truncate tabular-nums">{stage.meta}</p>
-            </button>
-          ))}
-        </div>
       </section>
 
       {/* Quick Actions Horizontal Touch Strip */}
@@ -286,6 +229,99 @@ export function HomePage({
             <Users className="w-3.5 h-3.5 text-[#5C6D57]" />
             <span>Tambah Tamu</span>
           </button>
+        </div>
+      </section>
+
+      {/* Upcoming Tasks & Recent Activities */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-[#FFFFFF] rounded-2xl p-5 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-[#393737]/6">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-editorial text-xl text-[#393737] flex items-center gap-2">
+              <span>Tugas Mendatang</span>
+              {tasks.overdue > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-[#FDF4F2] text-[#8F4A42] text-[11px] font-sans font-medium tabular-nums">
+                  {tasks.overdue} terlambat
+                </span>
+              )}
+            </h3>
+            <button
+              type="button"
+              onClick={() => onNavigatePlanning('checklist')}
+              className="text-xs font-medium text-[#5C6D57] hover:underline"
+            >
+              Lihat semua
+            </button>
+          </div>
+
+          {tasks.upcoming.length === 0 ? (
+            <p className="text-sm text-[#89847D] py-6 text-center">Semua tugas persiapan sudah selesai.</p>
+          ) : (
+            <div className="divide-y divide-[#393737]/8">
+              {tasks.upcoming.map((task) => {
+                const eff = getEffectiveTaskStatus(task);
+                return (
+                  <div key={task.id} className="py-3 flex items-start gap-3">
+                    <button
+                      type="button"
+                      onClick={() => onToggleTaskQuick(task.id, task.status)}
+                      aria-label={`Tandai selesai ${task.title}`}
+                      className="min-w-[44px] min-h-[44px] -ml-2 -my-2 flex items-center justify-center text-[#89847D] hover:text-[#5C6D57]"
+                    >
+                      <Circle className="w-5 h-5" />
+                    </button>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-[#393737] truncate">{task.title}</p>
+                      <div className="flex items-center gap-2 text-xs text-[#89847D] mt-0.5 flex-wrap">
+                        <span className="font-medium text-[#5C6D57]">
+                          {task.eventType === 'engagement' ? 'Lamaran' : 'Pernikahan'}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{formatTaskDeadline(task)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          className={
+                            eff === 'Terlambat' || task.priority === 'Tinggi'
+                              ? 'text-[#8F4A42] font-medium'
+                              : ''
+                          }
+                        >
+                          {eff === 'Terlambat' ? 'Terlambat' : `Prioritas ${task.priority.toLowerCase()}`}
+                        </span>
+                        {eff !== 'Terlambat' && nearDeadlineIds.has(task.id) && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-[#FAF5EB] text-[#8E6F3A] text-[10px] font-medium">
+                            Segera
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-[#FFFFFF] rounded-2xl p-5 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-[#393737]/6">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-editorial text-xl text-[#393737]">Aktivitas Terbaru</h3>
+            <Clock className="w-4 h-4 text-[#89847D]" />
+          </div>
+
+          {recentActivities.length === 0 ? (
+            <p className="text-sm text-[#89847D] py-6 text-center">Belum ada aktivitas tercatat.</p>
+          ) : (
+            <div className="divide-y divide-[#393737]/8">
+              {recentActivities.slice(0, 6).map((act) => (
+                <div key={act.id} className="py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-medium text-[#393737] truncate">{act.title}</p>
+                    <span className="text-[11px] text-[#89847D] shrink-0">{formatDateID(act.timestamp)}</span>
+                  </div>
+                  <p className="text-xs text-[#89847D] mt-0.5">{act.detail}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -424,56 +460,9 @@ export function HomePage({
         </div>
       </section>
 
-      {/* Deadline & Payment Alerts when present */}
-      {((tasks.overdueList && tasks.overdueList.length > 0) ||
-        (tasks.nearDeadline && tasks.nearDeadline.length > 0) ||
-        upcomingVendorPayments.length > 0) && (
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {((tasks.overdueList && tasks.overdueList.length > 0) ||
-            (tasks.nearDeadline && tasks.nearDeadline.length > 0)) && (
-            <div className="bg-[#FFFFFF] rounded-2xl p-5 border border-[#393737]/8 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="font-editorial text-lg text-[#393737] flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-[#B5945B]" />
-                  <span>Perlu Perhatian Segera</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => onNavigatePlanning('checklist')}
-                  className="text-xs font-medium text-[#5C6D57]"
-                >
-                  Checklist →
-                </button>
-              </div>
-              <div className="space-y-2">
-                {[...(tasks.overdueList || []), ...(tasks.nearDeadline || [])].slice(0, 4).map((t) => {
-                  const eff = getEffectiveTaskStatus(t);
-                  return (
-                    <div
-                      key={t.id}
-                      className="p-2.5 rounded-xl bg-[#F8F6F1] flex items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium text-[#393737] truncate">{t.title}</p>
-                        <p className="text-[11px] text-[#89847D]">{formatTaskDeadline(t)}</p>
-                      </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0 ${
-                          eff === 'Terlambat'
-                            ? 'bg-[#FDF4F2] text-[#8F4A42]'
-                            : 'bg-[#FAF5EB] text-[#8E6F3A]'
-                        }`}
-                      >
-                        {eff === 'Terlambat' ? 'Terlambat' : 'Segera'}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {upcomingVendorPayments.length > 0 && (
+      {/* Jadwal pembayaran vendor booked (tugas mendesak sudah ada di "Tugas Mendatang") */}
+      {upcomingVendorPayments.length > 0 && (
+        <section>
             <div className="bg-[#FFFFFF] rounded-2xl p-5 border border-[#393737]/8 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-editorial text-lg text-[#393737] flex items-center gap-2">
@@ -503,7 +492,6 @@ export function HomePage({
                 ))}
               </div>
             </div>
-          )}
         </section>
       )}
 
@@ -542,86 +530,6 @@ export function HomePage({
         </button>
       </section>
 
-      {/* Upcoming Tasks & Recent Activities */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-[#FFFFFF] rounded-2xl p-5 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-[#393737]/6">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-editorial text-xl text-[#393737]">Tugas Mendatang</h3>
-            <button
-              type="button"
-              onClick={() => onNavigatePlanning('checklist')}
-              className="text-xs font-medium text-[#5C6D57] hover:underline"
-            >
-              Lihat semua
-            </button>
-          </div>
-
-          {tasks.upcoming.length === 0 ? (
-            <p className="text-sm text-[#89847D] py-6 text-center">Semua tugas persiapan sudah selesai.</p>
-          ) : (
-            <div className="divide-y divide-[#393737]/8">
-              {tasks.upcoming.map((task) => {
-                const eff = getEffectiveTaskStatus(task);
-                return (
-                  <div key={task.id} className="py-3 flex items-start gap-3">
-                    <button
-                      type="button"
-                      onClick={() => onToggleTaskQuick(task.id, task.status)}
-                      aria-label={`Tandai selesai ${task.title}`}
-                      className="min-w-[44px] min-h-[44px] -ml-2 -my-2 flex items-center justify-center text-[#89847D] hover:text-[#5C6D57]"
-                    >
-                      <CheckCircle2 className="w-5 h-5" />
-                    </button>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-[#393737] truncate">{task.title}</p>
-                      <div className="flex items-center gap-2 text-xs text-[#89847D] mt-0.5 flex-wrap">
-                        <span className="font-medium text-[#5C6D57]">
-                          {task.eventType === 'engagement' ? 'Lamaran' : 'Pernikahan'}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>{formatTaskDeadline(task)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span
-                          className={
-                            eff === 'Terlambat' || task.priority === 'Tinggi'
-                              ? 'text-[#8F4A42] font-medium'
-                              : ''
-                          }
-                        >
-                          {eff === 'Terlambat' ? 'Terlambat' : task.priority}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="bg-[#FFFFFF] rounded-2xl p-5 shadow-[0_4px_20px_rgba(0,0,0,0.04)] border border-[#393737]/6">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-editorial text-xl text-[#393737]">Aktivitas Terbaru</h3>
-            <Clock className="w-4 h-4 text-[#89847D]" />
-          </div>
-
-          {recentActivities.length === 0 ? (
-            <p className="text-sm text-[#89847D] py-6 text-center">Belum ada aktivitas tercatat.</p>
-          ) : (
-            <div className="divide-y divide-[#393737]/8">
-              {recentActivities.slice(0, 6).map((act) => (
-                <div key={act.id} className="py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-medium text-[#393737] truncate">{act.title}</p>
-                    <span className="text-[11px] text-[#89847D] shrink-0">{formatDateID(act.timestamp)}</span>
-                  </div>
-                  <p className="text-xs text-[#89847D] mt-0.5">{act.detail}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { CheckCircle2, Circle, Clock, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react';
 import { apiRequest } from '../../lib/api.ts';
 import { formatDateID } from '../../lib/formatters.ts';
+import { MILESTONE_STATUS_LABEL, labelOf } from '../../lib/labels.ts';
 import type { EventScope, Milestone, TaskItem, Wedding } from '../../types/wedding.ts';
 import { BottomSheet } from '../ui/BottomSheet.tsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
@@ -129,7 +130,7 @@ export function JourneyTimelinePage({
       {/* Header Summary */}
       <div className="bg-[#FFFFFF] rounded-2xl p-5 border border-[#393737]/8 shadow-[0_4px_20px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs text-[#89847D]">Our Journey</p>
+          <p className="text-xs text-[#89847D]">Perjalanan Kita</p>
           <h2 className="font-editorial text-2xl text-[#393737] mt-0.5">
             {wedding.brideName} &amp; {wedding.groomName}
           </h2>
@@ -220,7 +221,7 @@ export function JourneyTimelinePage({
                       <span aria-hidden="true">·</span>
                       <span>{ms.date ? formatDateID(ms.date) : ms.targetLabel || 'Tanggal fleksibel'}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{ms.status}</span>
+                      <span>{labelOf(MILESTONE_STATUS_LABEL, ms.status)}</span>
                     </div>
                     <h3 className="font-editorial text-xl text-[#393737] mt-0.5">{ms.title}</h3>
                     {ms.description && (
@@ -319,9 +320,9 @@ export function JourneyTimelinePage({
               onChange={(e) => setForm({ ...form, status: e.target.value as Milestone['status'] })}
               className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#F8F6F1] border border-[#393737]/12 text-sm"
             >
-              <option value="Upcoming">Upcoming</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Completed">Completed</option>
+              <option value="Upcoming">Akan Datang</option>
+              <option value="In Progress">Berjalan</option>
+              <option value="Completed">Selesai</option>
             </select>
           </div>
           <div>

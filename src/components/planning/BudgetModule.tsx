@@ -1,4 +1,4 @@
-import { Paperclip, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
+import { Paperclip, Plus, Receipt, Trash2 } from 'lucide-react';
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiRequest, uploadFile } from '../../lib/api.ts';
@@ -14,6 +14,7 @@ import type {
   WeddingBudgetCategory,
 } from '../../types/wedding.ts';
 import { BottomSheet } from '../ui/BottomSheet.tsx';
+import { BudgetTable } from './BudgetTable.tsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 import { SafeImage } from '../ui/SafeImage.tsx';
 import { useToast } from '../ui/Toast.tsx';
@@ -484,7 +485,7 @@ export function BudgetModule({
             className="min-h-[40px] px-4 rounded-full border border-[#393737]/15 bg-[#FFFFFF] text-xs font-medium text-[#393737] flex items-center gap-1.5 whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Pos Budget</span>
+            <span>Pos Anggaran</span>
           </button>
           <button
             type="button"
@@ -499,67 +500,13 @@ export function BudgetModule({
 
       {/* Views */}
       {view === 'budgets' && (
-        <div className="bg-[#FFFFFF] rounded-2xl border border-[#393737]/8 divide-y divide-[#393737]/8">
-          {scopedBudgets.length === 0 ? (
-            <p className="p-8 text-center text-sm text-[#89847D]">Belum ada pos anggaran.</p>
-          ) : (
-            scopedBudgets.map((b) => {
-              const pct = b.plannedAmount > 0 ? Math.min(100, Math.round((b.actualAmount / b.plannedAmount) * 100)) : 0;
-              return (
-                <div key={b.id} className="p-4 space-y-2.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#393737]">{b.name}</p>
-                      <p className="text-xs text-[#89847D] mt-0.5">
-                        {!lockedEventType && (
-                          <span className="font-medium text-[#5C6D57]">
-                            {b.eventType === 'engagement' ? 'Lamaran' : 'Pernikahan'} ·{' '}
-                          </span>
-                        )}
-                        {b.category}
-                        {b.vendorName && ` · ${b.vendorName}`}
-                        <span>
-                          {' '}
-                          · {b.paymentStatus === 'Paid' ? 'Lunas' : b.paymentStatus === 'Partial' ? 'DP / Cicilan' : 'Belum Bayar'}
-                        </span>
-                      </p>
-                    </div>
-                    <div className="flex items-center shrink-0 -mr-2">
-                      <button
-                        type="button"
-                        onClick={() => openEditBudget(b)}
-                        aria-label="Edit anggaran"
-                        className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#89847D] hover:text-[#393737]"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget({ kind: 'budget', id: b.id, name: b.name })}
-                        aria-label="Hapus anggaran"
-                        className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#89847D] hover:text-[#8F4A42]"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-[#EAE3D8] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${
-                        b.plannedAmount > 0 && b.actualAmount > b.plannedAmount ? 'bg-[#8F4A42]' : 'bg-[#5C6D57]'
-                      }`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-xs tabular-nums">
-                    <span className="text-[#393737] font-medium">Realisasi: {formatIDR(b.actualAmount)}</span>
-                    <span className="text-[#89847D]">Estimasi: {formatIDR(b.plannedAmount)}</span>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+        <BudgetTable
+          budgets={scopedBudgets}
+          showEvent={!lockedEventType && activeScope === 'all'}
+          onEdit={openEditBudget}
+          onDelete={(b) => setDeleteTarget({ kind: 'budget', id: b.id, name: b.name })}
+          onRefresh={onRefresh}
+        />
       )}
 
       {view !== 'budgets' && (
@@ -630,7 +577,20 @@ export function BudgetModule({
         onClose={() => setBudgetModalOpen(false)}
         title={editingBudget ? 'Edit Pos Anggaran' : 'Tambah Pos Anggaran'}
         footer={
-          <div className="flex justify-end gap-3">
+          <div className="flex items-center justify-end gap-3">
+            {editingBudget && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBudgetModalOpen(false);
+                  setDeleteTarget({ kind: 'budget', id: editingBudget.id, name: editingBudget.name });
+                }}
+                className="mr-auto min-h-[44px] px-3 rounded-full text-sm font-medium text-[#8F4A42] flex items-center gap-1.5 hover:bg-[#FDF4F2]"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Hapus</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setBudgetModalOpen(false)}

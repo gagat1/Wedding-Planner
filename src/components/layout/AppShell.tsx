@@ -45,17 +45,17 @@ interface AppShellProps {
 }
 
 const NAV_ITEMS: { id: MainTab; label: string; icon: typeof Home }[] = [
-  { id: 'home', label: 'Home', icon: Home },
-  { id: 'planning', label: 'Planning', icon: CalendarHeart },
-  { id: 'inspiration', label: 'Inspiration', icon: ImageIcon },
-  { id: 'vendors', label: 'Vendors', icon: Briefcase },
-  { id: 'profile', label: 'Profile', icon: User },
+  { id: 'home', label: 'Beranda', icon: Home },
+  { id: 'planning', label: 'Rencana', icon: CalendarHeart },
+  { id: 'inspiration', label: 'Inspirasi', icon: ImageIcon },
+  { id: 'vendors', label: 'Vendor', icon: Briefcase },
+  { id: 'profile', label: 'Profil', icon: User },
 ];
 
 const JOURNEY_PLANNER_LINKS: { id: PlanningSubModule; label: string; icon: typeof HeartHandshake }[] = [
-  { id: 'engagement', label: 'Engagement Planner', icon: HeartHandshake },
-  { id: 'wedding', label: 'Wedding Planner', icon: Gem },
-  { id: 'journey', label: 'Our Journey', icon: MilestoneIcon },
+  { id: 'engagement', label: 'Rencana Lamaran', icon: HeartHandshake },
+  { id: 'wedding', label: 'Rencana Pernikahan', icon: Gem },
+  { id: 'journey', label: 'Perjalanan Kita', icon: MilestoneIcon },
 ];
 
 const SHARED_PLANNING_LINKS: { id: PlanningSubModule; label: string; icon: typeof CheckSquare }[] = [

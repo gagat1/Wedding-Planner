@@ -21,6 +21,7 @@ import {
   normalizePriceToRating,
   todayJakartaISO,
 } from '../../lib/formatters.ts';
+import { VENDOR_STATUS_LABEL, labelOf } from '../../lib/labels.ts';
 import type {
   Vendor,
   VendorCategory,
@@ -300,7 +301,7 @@ export function VendorComparisonModule({ comparisons, vendors, onRefresh }: Vend
       setFinalizeOpen(false);
       showToast(
         res.vendor
-          ? `${res.vendor.name} terpilih dan dipindahkan ke status ${res.vendor.status}`
+          ? `${res.vendor.name} terpilih dan dipindahkan ke status ${labelOf(VENDOR_STATUS_LABEL, res.vendor.status)}`
           : 'Vendor final berhasil dipilih',
       );
       await onRefresh();
@@ -428,7 +429,7 @@ export function VendorComparisonModule({ comparisons, vendors, onRefresh }: Vend
                     return (
                       <p className="font-semibold text-[#393737]">
                         Keputusan Final: {chosen?.name || 'Vendor Terpilih'}
-                        {chosen?.status ? ` (${chosen.status})` : ''}
+                        {chosen?.status ? ` (${labelOf(VENDOR_STATUS_LABEL, chosen.status)})` : ''}
                       </p>
                     );
                   })()}
@@ -990,7 +991,7 @@ export function VendorComparisonModule({ comparisons, vendors, onRefresh }: Vend
               className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#F8F6F1] border border-[#393737]/12 text-sm"
             >
               <option value="Booked">Tetapkan sebagai Booked</option>
-              <option value="Shortlisted">Tetapkan sebagai Shortlisted</option>
+              <option value="Shortlisted">Tetapkan sebagai Kandidat</option>
               <option value="">Hanya Tandai di Perbandingan</option>
             </select>
           </div>

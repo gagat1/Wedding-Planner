@@ -22,6 +22,7 @@ import {
   formatIDR,
   formatTaskDeadline,
 } from '../../lib/formatters.ts';
+import { VENDOR_STATUS_LABEL, labelOf } from '../../lib/labels.ts';
 import type {
   BudgetItem,
   EngagementEventType,
@@ -610,7 +611,7 @@ export function EventPlannerView({
                 />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-[#89847D]">
-                    {v.category} · <span className="text-[#5C6D57] font-medium">{v.status}</span>
+                    {v.category} · <span className="text-[#5C6D57] font-medium">{labelOf(VENDOR_STATUS_LABEL, v.status)}</span>
                   </p>
                   <p className="text-sm font-semibold text-[#393737] truncate">{v.name}</p>
                   <p className="text-xs text-[#89847D] tabular-nums">

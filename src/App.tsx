@@ -373,9 +373,9 @@ function PlannerWorkspace() {
   }
 
   const planningTitles: Record<PlanningSubModule, string> = {
-    engagement: 'Engagement Planner',
-    wedding: 'Wedding Planner',
-    journey: 'Our Journey Timeline',
+    engagement: 'Rencana Lamaran',
+    wedding: 'Rencana Pernikahan',
+    journey: 'Perjalanan Kita',
     checklist: 'Checklist Persiapan',
     budget: 'Anggaran & Pengeluaran',
     guests: 'Tamu & RSVP',
@@ -385,7 +385,7 @@ function PlannerWorkspace() {
   };
 
   const pageTitles: Record<MainTab, string> = {
-    home: 'Our Journey',
+    home: 'Beranda',
     planning: planningTitles[planningSub],
     inspiration: 'Inspirasi',
     vendors: vendorMode === 'compare' ? 'Perbandingan Vendor' : 'Manajemen Vendor',
