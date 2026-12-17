@@ -54,7 +54,9 @@ export interface DatabaseState {
 }
 
 const CURRENT_SEED_VERSION = 2;
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const DATA_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'serasi-data')
+  : path.resolve(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'wedding_db.json');
 export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 

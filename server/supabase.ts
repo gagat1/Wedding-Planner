@@ -1071,3 +1071,7 @@ export function enqueueSupabaseSync(state: DatabaseState): Promise<void> {
     });
   return syncQueue;
 }
+
+export function flushSupabaseSync(): Promise<void> {
+  return syncQueue;
+}

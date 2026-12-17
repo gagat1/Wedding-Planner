@@ -196,14 +196,29 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): voi
   next();
 }
 
-async function startServer() {
-  await initDatabase();
-  const app = express();
-  app.use(express.json({ limit: '12mb' }));
+let apiAppPromise: Promise<express.Express> | null = null;
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, storage: isSupabaseConfigured() ? 'supabase' : 'local' });
-  });
+export async function createApiApp(): Promise<express.Express> {
+  if (apiAppPromise) return apiAppPromise;
+
+  apiAppPromise = (async () => {
+    await initDatabase();
+    const app = express();
+    app.use((req, _res, next) => {
+      if (req.body !== undefined && !('_body' in req)) {
+        (req as Request & { _body?: boolean })._body = true;
+      }
+      next();
+    });
+    app.use(express.json({ limit: '12mb' }));
+
+    app.get('/api/health', (_req, res) => {
+      res.json({
+        ok: true,
+        storage: isSupabaseConfigured() ? 'supabase' : 'local',
+        runtime: process.env.VERCEL ? 'vercel' : 'node',
+      });
+    });
 
   // ── AUTH & SESSION ROUTES ────────────────────────────────────
   app.post('/api/auth/register', (req, res) => {
@@ -2194,9 +2209,28 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+    app.use('/api', (_req, res) => {
+      res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+    });
+
+    app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+      console.error('Unhandled API error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Terjadi kesalahan pada server.' });
+      }
+    });
+
+    return app;
+  })().catch((err) => {
+    apiAppPromise = null;
+    throw err;
   });
+
+  return apiAppPromise;
+}
+
+async function startServer(): Promise<void> {
+  const app = await createApiApp();
 
   // ── VITE / STATIC FRONTEND ───────────────────────────────────
   if (process.env.NODE_ENV !== 'production') {
@@ -2219,7 +2253,9 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Server boot error:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Server boot error:', err);
+    process.exit(1);
+  });
+}
